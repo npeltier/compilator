@@ -6,6 +6,9 @@
 //   2. reload /upload → the draft is reloaded (title prefilled, song shown), add a
 //      second track and "Publier" → navigates to /c/:id, status published, 2 songs,
 //   3. /upload again → "Déjà publiée" (can't create a second for the season).
+// Along the way: the rich-text description and a hand-set track year/country
+// are saved (and survive the background enrichment) and shown on /c/:id, and
+// another author's draft stays hidden even from an admin.
 //
 // Needs ffmpeg (for MP3 fixtures), emulators running, and the seeded login user.
 // Run with:  npm run test:e2e:upload-draft
@@ -84,8 +87,15 @@ async function run() {
     await gotoUpload();
     assert.equal(await page.$eval('#title', (e) => e.value), '', 'title should start empty');
     await page.fill('#title', 'Mon brouillon');
+    await page.click('#descriptionEditor .rte-body');
+    await page.keyboard.type('Le fil rouge : ');
+    await page.click('#descriptionEditor .rte-toolbar button[title="Gras"]');
+    await page.keyboard.type('la neige');
     await page.setInputFiles('#songsInput', t1);
     await page.waitForFunction(() => document.querySelectorAll('#queue li').length === 1, null, { timeout: 20000 });
+    await page.waitForSelector('#queue [data-field="country"] option[value="FR"]', { state: 'attached', timeout: 20000 });
+    await page.fill('#queue [data-field="year"]', '1984');
+    await page.selectOption('#queue [data-field="country"]', 'FR');
     await page.click('#saveDraft');
     await page.waitForSelector('#ok:not([hidden])', { timeout: 30000 });
     ok('draft saved (notice shown)');
@@ -97,6 +107,41 @@ async function run() {
     assert.equal(await songCount(comp.id), 1, 'draft should have 1 uploaded song');
     const draftId = comp.id;
     ok(`draft ${draftId}: status=draft, 1 song`);
+    const DESC = /^(<p>)?Le fil rouge : <b>la neige<\/b>(<\/p>)?$/;
+    assert.match(comp.description, DESC);
+    ok('rich-text description saved');
+
+    // The hand-set year/country must survive the background enrichment trigger.
+    const songRef = db.collection('compilations').doc(draftId).collection('songs');
+    let song;
+    for (let i = 0; i < 60; i++) {
+      song = (await songRef.get()).docs[0].data();
+      if (song.enrichStatus) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    assert.ok(song.enrichStatus, 'enrichment should have run');
+    assert.equal(song.year, 1984);
+    assert.equal(song.yearManual, true);
+    assert.equal(song.artistCountryCode, 'FR');
+    assert.equal(song.geoManual, true);
+    ok(`manual year/country kept after enrichment (${song.enrichStatus})`);
+
+    step("another author's draft is hidden, even from an admin");
+    const otherDraft = await db.collection('compilations').add({
+      title: 'Brouillon secret', author: 'someone-else@example.com', status: 'draft',
+      season: slot.season, year: slot.year, trackCount: 0, totalDuration: 0,
+    });
+    try {
+      await page.goto(`${HOSTING}/c/${otherDraft.id}`);
+      await page.waitForSelector('.notice', { timeout: 20000 });
+      assert.match(await page.textContent('#main'), /introuvable/i);
+      await page.goto(`${HOSTING}/`);
+      await page.waitForSelector('#shuffleRow', { timeout: 20000 });
+      assert.ok(!(await page.textContent('body')).includes('Brouillon secret'), 'draft must not be listed');
+      ok('draft page + listing hidden for admin');
+    } finally {
+      await otherDraft.delete();
+    }
 
     step('reload /upload → the draft is reloaded; add a second track and publish');
     await gotoUpload();
@@ -114,6 +159,23 @@ async function run() {
     assert.equal(comp.status, 'published', `status should be published, got ${comp.status}`);
     assert.equal(await songCount(comp.id), 2, 'published comp should have 2 songs');
     ok('same compilation, status=published, 2 songs');
+
+    const firstRow = page.locator('#tracks li').first();
+    await firstRow.waitFor({ timeout: 20000 });
+    assert.match(await page.innerHTML('.comp-description'), DESC);
+    const yc = await firstRow.locator('.tk-yc').textContent();
+    assert.ok(yc.includes('1984') && yc.includes('FR'), `year/country next to the track: "${yc}"`);
+    ok('description + year/country shown on the compilation page');
+
+    // Stored markup is sanitized again on display.
+    await db.collection('compilations').doc(draftId).update({
+      description: '<p onclick="x()">ok<img src=x onerror="window.__xss=1"><script>window.__xss=1</script></p>',
+    });
+    await page.goto(`${HOSTING}/c/${draftId}`);
+    await page.waitForSelector('.comp-description', { timeout: 20000 });
+    assert.equal(await page.innerHTML('.comp-description'), '<p>ok</p>');
+    assert.equal(await page.evaluate(() => window.__xss), undefined);
+    ok('description sanitized on display');
 
     step('open /upload again → one-per-season: shows "déjà publiée"');
     await gotoUpload();

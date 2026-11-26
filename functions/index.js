@@ -13,7 +13,7 @@ import {
 } from './processing.js';
 import { recomputeDoublonsForCompilation } from './doublons.js';
 import { enrichSong, isEnrichable, resolveToken } from './discogs.js';
-import { resolveArtistGeo, geoSongFields } from './geo.js';
+import { resolveArtistGeo, geoSongFields, withoutManualFields } from './geo.js';
 import { FieldValue } from 'firebase-admin/firestore';
 
 if (admin.apps.length === 0) {
@@ -473,12 +473,61 @@ export const enrichSongOnCreate = onDocumentCreated(
       console.error('enrichSongOnCreate geo error', err);
     }
 
-    await snap.ref.set(
-      { ...discogsFields, ...geoSongFields(geo), enrichStatus, enrichedAt: FieldValue.serverTimestamp() },
-      { merge: true },
-    );
+    // The author may have typed a year/country while we were looking it up (the
+    // upload form writes right after the song is created): re-read inside a
+    // transaction and leave any hand-set field alone.
+    await db.runTransaction(async (tx) => {
+      const current = await tx.get(snap.ref);
+      if (!current.exists) return; // deleted meanwhile
+      tx.set(
+        snap.ref,
+        {
+          ...withoutManualFields({ ...discogsFields, ...geoSongFields(geo) }, current.data()),
+          enrichStatus,
+          enrichedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+    });
   },
 );
+
+/**
+ * suggestTrackMeta({ artist, title }) → { year, ...geoSongFields }
+ *
+ * The same lookup as enrichSongOnCreate (Discogs release year + artist origin via
+ * MusicBrainz, cached per artist), run on demand so the upload form and the
+ * compilation editor can pre-fill a blank year/country as a proposal the author
+ * then accepts or corrects. Read-only: nothing is written to the song.
+ */
+export const suggestTrackMeta = onCall({ memory: '256MiB', timeoutSeconds: 60, maxInstances: 2 }, async (req) => {
+  const { email } = await requireAllowlistedCaller(req.auth);
+  const { artist, title } = req.data || {};
+  if (typeof artist !== 'string' || typeof title !== 'string' || !isEnrichable(title, artist)) {
+    return { year: null, ...geoSongFields(null) };
+  }
+  const db = admin.firestore();
+
+  let discogsFields = {};
+  try {
+    const token = await DISCOGS_TOKEN(email);
+    if (token) discogsFields = await enrichSong({ artist, title }, token);
+  } catch (err) {
+    console.warn('suggestTrackMeta discogs error', err.message);
+  }
+
+  let geo = null;
+  try {
+    geo = await resolveArtistGeo(db, artist, {
+      discogsArtistId: discogsFields.discogs?.artistId || null,
+      discogsFallback: discogsFields,
+    });
+  } catch (err) {
+    console.warn('suggestTrackMeta geo error', err.message);
+  }
+
+  return { year: discogsFields.year || null, ...geoSongFields(geo) };
+});
 
 // Staging cleanup of /uploads/** is handled by a Cloud Storage lifecycle rule
 // configured outside of code (auto-delete after 1 day) — no scheduled function,

@@ -106,7 +106,7 @@ function initShell(user) {
 
 // Tell the catalog who's viewing so it can hide other people's draft
 // compilations from listings / search / shuffle.
-setViewer(user.email, isAdminSync(user.email));
+setViewer(user.email);
 
 // Dev-only: `?seedAuthors=35` injects fake authors so the filter UI can be
 // tested with many users (in-memory only; never persisted to Firestore).

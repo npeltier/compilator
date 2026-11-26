@@ -109,12 +109,23 @@ service cloud.firestore {
     // Compilations: allowlisted users read; the owning user (author == email)
     // or an admin can update/delete. Creates require the doc's `author` to be
     // the caller's email — admins create under their own email like everyone else.
+    // Optional rich-text `description` (sanitized HTML), capped in size —
+    // keep in sync with DESCRIPTION_MAX in public/js/rich-text.js.
+    function validDescription() {
+      return !('description' in request.resource.data)
+        || request.resource.data.description == null
+        || (request.resource.data.description is string
+            && request.resource.data.description.size() <= 20000);
+    }
+
     match /compilations/{compId} {
       allow read: if isAllowlisted();
       allow create: if isAllowlisted()
-                    && (request.resource.data.author == callerEmail() || isAdmin());
+                    && (request.resource.data.author == callerEmail() || isAdmin())
+                    && validDescription();
       allow update: if isAllowlisted()
-                    && (resource.data.author == callerEmail() || isAdmin());
+                    && (resource.data.author == callerEmail() || isAdmin())
+                    && validDescription();
       allow delete: if isAllowlisted()
                     && (resource.data.author == callerEmail() || isAdmin());
 

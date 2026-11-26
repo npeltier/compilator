@@ -4,7 +4,7 @@
 // overlay so both stay in sync.
 
 import { coverUrl } from './image-url.js';
-import { getCompilation } from './catalog.js';
+import { getCompilation, isCompVisible } from './catalog.js';
 
 export function escape(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -24,7 +24,7 @@ export function doublonChipsHTML(doublons, currentCompId) {
     if (compilationId === currentCompId || seenTrack.has(compilationId)) continue;
     seenTrack.add(compilationId);
     const comp = getCompilation(compilationId);
-    if (!comp) continue;
+    if (!isCompVisible(comp)) continue;
     const fallback = escape((comp.title || '?')[0].toUpperCase());
     const coverAttr = comp.coverPath ? ` data-cover-path="${escape(comp.coverPath)}"` : '';
     chips.push(`<a class="doublon-chip same-track" href="/c/${compilationId}" title="doublon · ${escape(comp.title)}"><div class="doublon-cover${comp.coverPath ? '' : ' placeholder'}"${coverAttr}>${comp.coverPath ? '' : fallback}</div></a>`);
@@ -35,7 +35,7 @@ export function doublonChipsHTML(doublons, currentCompId) {
     if (compilationId === currentCompId || seenArtist.has(compilationId)) continue;
     seenArtist.add(compilationId);
     const comp = getCompilation(compilationId);
-    if (!comp) continue;
+    if (!isCompVisible(comp)) continue;
     const fallback = escape((comp.title || '?')[0].toUpperCase());
     const coverAttr = comp.coverPath ? ` data-cover-path="${escape(comp.coverPath)}"` : '';
     chips.push(`<a class="doublon-chip same-artist" href="/c/${compilationId}" title="doublon d'artiste · ${escape(comp.title)}"><div class="doublon-cover${comp.coverPath ? '' : ' placeholder'}"${coverAttr}>${comp.coverPath ? '' : fallback}</div></a>`);
@@ -123,18 +123,40 @@ export function artistDetailHTML(song, { compilationId = null } = {}) {
   return `<div class="pfd">${artistBlock}${trackBlock}${chipsBlock}</div>`;
 }
 
+// ISO-3166 alpha-2 → flag emoji (regional indicator pair).
+export function flagEmoji(code) {
+  if (!/^[A-Za-z]{2}$/.test(code || '')) return '';
+  return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0)));
+}
+
+// Release year + the main artist's country, shown right next to a track. The
+// country carries its flag + ISO code when we have one, else its plain name.
+export function yearCountryHTML(t) {
+  const year = t.year ? `<span class="tk-year" title="Année de sortie">${escape(String(t.year))}</span>` : '';
+  let country = '';
+  if (t.artistCountryCode) {
+    const name = t.artistCountry || t.artistCountryCode;
+    country = `<span class="tk-country" title="Pays de l'artiste : ${escape(name)}"><span class="tk-flag" aria-hidden="true">${flagEmoji(t.artistCountryCode)}</span>${escape(t.artistCountryCode.toUpperCase())}</span>`;
+  } else if (t.artistCountry) {
+    country = `<span class="tk-country" title="Pays de l'artiste">${escape(t.artistCountry)}</span>`;
+  }
+  if (!year && !country) return '<span class="tk-yc"></span>';
+  return `<span class="tk-yc">${year}${country}</span>`;
+}
+
 // Discogs enrichment line: facts (year · label · town, country), a link to the
 // release page, and the artist bio. Returns '' when the track carries none.
+// `yearCountry: false` leaves year and country out (shown by yearCountryHTML).
 //
 // `bio` controls how the bio renders:
 //   'toggle' — hidden, with a "bio" button (caller wires the toggle). [default]
 //   'block'  — always visible (no button).
 //   'none'   — omitted.
-export function enrichFactsHTML(t, { bio = 'toggle' } = {}) {
+export function enrichFactsHTML(t, { bio = 'toggle', yearCountry = true } = {}) {
   const facts = [];
-  if (t.year) facts.push(escape(String(t.year)));
+  if (t.year && yearCountry) facts.push(escape(String(t.year)));
   if (t.label) facts.push(escape(t.label));
-  const place = [t.artistTown, t.artistRegion, t.artistCountry].filter(Boolean).join(', ');
+  const place = [t.artistTown, t.artistRegion, yearCountry ? t.artistCountry : null].filter(Boolean).join(', ');
   if (place) facts.push(escape(place));
 
   const link = t.discogsUrl

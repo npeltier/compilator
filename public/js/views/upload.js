@@ -12,6 +12,9 @@ import { nextCompilationSlot, slotLabel, deadlineLabel } from '../slot.js';
 import { navigate } from '../router.js';
 import { allCompilations, displayNameFor, upsertCompilationLocal } from '../catalog.js';
 import { coverUrl, invalidateCover } from '../image-url.js';
+import { createRichTextEditor, DESCRIPTION_MAX } from '../rich-text.js';
+import { loadCountryOptions, countryOptionsHTML, countryName } from '../countries.js';
+import { suggestTrackMeta } from '../track-suggest.js';
 import {
   addDoc,
   collection,
@@ -34,6 +37,37 @@ function fmtDur(s) {
   if (!s || !isFinite(s)) return '';
   const m = Math.floor(s / 60); const r = Math.round(s % 60);
   return `${m}:${r.toString().padStart(2, '0')}`;
+}
+
+const parseYear = (v) => (/^\d{4}$/.test(String(v ?? '').trim()) ? Number(v) : null);
+const GEO_FIELDS = ['artistCountry', 'artistCountryCode', 'artistRegion', 'artistRegionCode',
+  'artistTown', 'geoSource', 'geoAlternatives', 'geoV'];
+
+// Song-doc patch for a track's year / artist country, diffed against what's
+// stored (`orig*`). An untouched automatic proposal is written as the server
+// enrichment would; anything the author typed is stamped manual so enrichment
+// never overwrites it.
+function metaPatch(it) {
+  const patch = {};
+  const yr = parseYear(it.year);
+  if (yr !== (it.origYear ?? null)) {
+    patch.year = yr;
+    if (!it.yearAuto) patch.yearManual = true;
+  }
+  if ((it.artistCountryCode || '') !== (it.origCountryCode || '')) {
+    if (it.geoAuto && it.geoSuggestion) {
+      for (const k of GEO_FIELDS) patch[k] = it.geoSuggestion[k] ?? null;
+    } else {
+      Object.assign(patch, {
+        artistCountryCode: it.artistCountryCode || null,
+        artistCountry: it.artistCountry || null,
+        // A region/town from the previous country would contradict the new one.
+        artistRegion: null, artistRegionCode: null, artistTown: null,
+        geoManual: true, geoSource: 'manual', geoAlternatives: null,
+      });
+    }
+  }
+  return patch;
 }
 
 const STATUS_LABEL = { uploaded: 'enregistré', pending: 'à envoyer', uploading: 'envoi…', done: 'ok', error: 'erreur', dup: 'doublon' };
@@ -78,6 +112,11 @@ export async function mount(el) {
         kind: 'existing', songId: d.id, removed: false,
         title: s.title || 'Sans titre', artist: s.artist || '', duration: s.duration || 0,
         status: 'uploaded',
+        year: s.year ? String(s.year) : '', origYear: s.year || null,
+        artistCountryCode: s.artistCountryCode || '', artistCountry: s.artistCountry || '',
+        origCountryCode: s.artistCountryCode || '',
+        // A value set (or cleared) by hand is never re-proposed.
+        yearTouched: !!s.yearManual, geoTouched: !!s.geoManual,
       });
     });
   }
@@ -100,6 +139,8 @@ export async function mount(el) {
         <p style="color:var(--ink-faint);font-size:12px;margin-top:6px;">
           Auteur : <strong>${escape(myDisplayName)}</strong> (modifiable depuis ton profil).
         </p>
+        <label style="margin-top:16px;">Description <span style="color:var(--ink-faint);font-weight:normal;">(optionnel)</span></label>
+        <div id="descriptionEditor"></div>
       </section>
 
       <section class="section">
@@ -131,6 +172,11 @@ export async function mount(el) {
       </div>
     </div>
   `;
+
+  const descriptionEditor = createRichTextEditor(existing?.description || '', {
+    placeholder: 'Raconte ta compil : le fil rouge, les anecdotes, les dédicaces…',
+  });
+  el.querySelector('#descriptionEditor').appendChild(descriptionEditor.el);
 
   // ---- Cover picker ----
   const coverDrop = el.querySelector('#coverDrop');
@@ -177,7 +223,10 @@ export async function mount(el) {
     const audioExts = /\.(mp3|m4a|flac|aiff?|wav|ogg)$/i;
     const mp3s = files.filter((f) => f.type.startsWith('audio/') || audioExts.test(f.name));
     for (const file of mp3s) {
-      const item = { kind: 'new', file, status: 'pending', progress: 0, title: file.name, artist: '', duration: 0 };
+      const item = {
+        kind: 'new', file, status: 'pending', progress: 0, title: file.name, artist: '', duration: 0,
+        year: '', origYear: null, artistCountryCode: '', artistCountry: '', origCountryCode: '',
+      };
       items.push(item);
       renderQueue();
       try {
@@ -185,14 +234,47 @@ export async function mount(el) {
         item.title = meta.common.title || file.name;
         item.artist = meta.common.artist || '';
         item.duration = meta.format.duration || 0;
+        // The server stores the ID3 year too, so it's the baseline, not a change.
+        const id3Year = parseYear(meta.common.year);
+        if (id3Year) {
+          item.origYear = id3Year;
+          if (!item.yearTouched) item.year = String(id3Year);
+        }
       } catch (_) { /* ignore */ }
       renderQueue();
+      proposeMeta(item);
     }
+  }
+
+  // Fill a blank year / country with an automatic lookup, shown as a proposal
+  // (`.auto`) the author can keep or overwrite. Never touches typed values.
+  let countries = [];
+  loadCountryOptions().then((o) => { countries = o; renderQueue(); }).catch(() => {});
+  async function proposeMeta(it) {
+    if ((it.year || it.yearTouched) && (it.artistCountryCode || it.geoTouched)) return;
+    const sug = await suggestTrackMeta(it.artist, it.title);
+    if (!sug || it.removed) return;
+    let changed = false;
+    if (!it.year && !it.yearTouched && sug.year) {
+      it.year = String(sug.year); it.yearAuto = true; changed = true;
+    }
+    if (!it.artistCountryCode && !it.geoTouched && sug.artistCountryCode) {
+      it.artistCountryCode = sug.artistCountryCode;
+      it.artistCountry = sug.artistCountry || '';
+      it.geoSuggestion = sug; it.geoAuto = true; changed = true;
+    }
+    if (changed) renderQueue();
   }
 
   function liveItems() { return items.filter((it) => !it.removed); }
 
   function renderQueue() {
+    // The queue re-renders on every upload progress tick: keep the focused
+    // year/country field (and caret) across the rebuild.
+    const active = document.activeElement;
+    const focus = active && queueEl.contains(active) && active.dataset.field
+      ? { idx: active.closest('li')?.dataset.idx, field: active.dataset.field, sel: active.selectionStart }
+      : null;
     queueEl.innerHTML = '';
     items.forEach((it, i) => {
       const li = document.createElement('li');
@@ -206,6 +288,13 @@ export async function mount(el) {
         <div>
           <div>${escape(it.title)}</div>
           <div style="color:var(--ink-dim);font-size:12px;font-style:italic">${escape(it.artist)} · ${fmtDur(it.duration)}</div>
+          ${it.removed ? '' : `<div class="q-meta">
+            <input data-field="year" class="${it.yearAuto ? 'auto' : ''}" placeholder="Année" inputmode="numeric" maxlength="4" value="${escape(it.year)}" title="Année de sortie">
+            <select data-field="country" class="${it.geoAuto ? 'auto' : ''}" title="Pays de l'artiste">${countries.length
+              ? countryOptionsHTML(countries, it.artistCountryCode)
+              : `<option value="${escape(it.artistCountryCode)}" selected>${escape(it.artistCountry || '— pays —')}</option>`}</select>
+            ${it.yearAuto || it.geoAuto ? '<span class="q-auto-hint" title="Trouvé automatiquement — vérifie ou corrige">auto</span>' : ''}
+          </div>`}
         </div>
         <div class="progress"><span style="width:${(it.progress ? it.progress * 100 : 0).toFixed(0)}%"></span></div>
         <div class="status ${statusCls}">${STATUS_LABEL[it.status] || it.status}</div>
@@ -229,14 +318,37 @@ export async function mount(el) {
         else { items.splice(items.indexOf(it), 1); renderQueue(); }       // drop not-yet-uploaded files
       });
       li.querySelector('.row-undo')?.addEventListener('click', (e) => { e.preventDefault(); it.removed = false; renderQueue(); });
+      li.querySelector('[data-field="year"]')?.addEventListener('input', (e) => {
+        it.year = e.target.value; it.yearTouched = true; it.yearAuto = false;
+        e.target.classList.remove('auto');
+      });
+      li.querySelector('[data-field="country"]')?.addEventListener('change', (e) => {
+        it.artistCountryCode = e.target.value;
+        it.artistCountry = e.target.value ? (countryName(countries, e.target.value) || '') : '';
+        it.geoTouched = true; it.geoAuto = false;
+        e.target.classList.remove('auto');
+      });
+      // Typing in the fields shouldn't start a row drag.
+      li.querySelectorAll('.q-meta input, .q-meta select').forEach((f) => {
+        f.addEventListener('mousedown', () => { li.draggable = false; });
+        f.addEventListener('blur', () => { li.draggable = !it.removed; });
+      });
       queueEl.appendChild(li);
     });
+    if (focus) {
+      const f = queueEl.querySelector(`li[data-idx="${focus.idx}"] [data-field="${focus.field}"]`);
+      if (f) {
+        f.focus();
+        if (focus.sel != null && f.setSelectionRange) f.setSelectionRange(focus.sel, focus.sel);
+      }
+    }
     const total = liveItems().reduce((acc, it) => acc + (it.duration || 0), 0);
     const tot = fmtDur(total);
     totalDurEl.textContent = total ? `${tot} au total${total > 80 * 60 ? ' — plus de 80 min !' : ''}` : '';
     totalDurEl.style.color = total > 80 * 60 ? 'var(--accent)' : 'var(--ink-faint)';
   }
   renderQueue();
+  items.forEach((it) => proposeMeta(it));
 
   // ---- Save / Publish ----
   const errEl = el.querySelector('#error');
@@ -248,6 +360,11 @@ export async function mount(el) {
     errEl.hidden = true; okEl.hidden = true;
     const title = el.querySelector('#title').value.trim();
     if (!title) { errEl.textContent = 'Donne un titre à ta compilation.'; errEl.hidden = false; return; }
+    const description = descriptionEditor.getHTML();
+    if (description.length > DESCRIPTION_MAX) {
+      errEl.textContent = `Description trop longue (${description.length} / ${DESCRIPTION_MAX} caractères).`;
+      errEl.hidden = false; return;
+    }
     if (publish && liveItems().length === 0) {
       errEl.textContent = 'Ajoute au moins un morceau avant de publier.'; errEl.hidden = false; return;
     }
@@ -261,14 +378,14 @@ export async function mount(el) {
       // 1. Create the draft on first save.
       if (!compId) {
         const ref = await addDoc(collection(db, 'compilations'), {
-          title, season: slot.season, year: slot.year, author: emailKey,
+          title, description, season: slot.season, year: slot.year, author: emailKey,
           coverPath: null, coverSource: null, status: 'draft',
           trackCount: 0, totalDuration: 0,
           createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
         });
         compId = ref.id;
         upsertCompilationLocal(compId, {
-          title, season: slot.season, year: slot.year, author: emailKey,
+          title, description, season: slot.season, year: slot.year, author: emailKey,
           coverPath: null, status: 'draft', trackCount: 0, totalDuration: 0,
         });
       }
@@ -309,20 +426,31 @@ export async function mount(el) {
       const compRef = doc(db, 'compilations', compId);
       const survivors = liveItems(); // all now have songId
       let total = 0;
+      const metaPatches = new Map();
       survivors.forEach((it, i) => {
         total += it.duration || 0;
-        batch.update(doc(db, 'compilations', compId, 'songs', it.songId), { order: i, updatedAt: serverTimestamp() });
+        const meta = metaPatch(it);
+        metaPatches.set(it, meta);
+        batch.update(doc(db, 'compilations', compId, 'songs', it.songId), { order: i, ...meta, updatedAt: serverTimestamp() });
       });
       items.filter((it) => it.removed && it.songId).forEach((it) => {
         batch.delete(doc(db, 'compilations', compId, 'songs', it.songId));
       });
       const finalStatus = publish ? 'published' : 'draft';
       batch.update(compRef, {
-        title, status: finalStatus,
+        title, description, status: finalStatus,
         trackCount: survivors.length, totalDuration: total,
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
+      // What's stored is now the baseline for the next save.
+      metaPatches.forEach((meta, it) => {
+        it.origYear = parseYear(it.year);
+        it.origCountryCode = it.artistCountryCode || '';
+        if (meta.yearManual) it.yearTouched = true;
+        if (meta.geoManual) it.geoTouched = true;
+        it.yearAuto = false; it.geoAuto = false; it.geoSuggestion = null;
+      });
 
       // 4b. Fix any durations an older parser got wrong. The server re-probes
       // the stored binaries and returns corrected per-song durations + the new
@@ -355,7 +483,7 @@ export async function mount(el) {
 
       // 5. Sync local catalog + UI.
       upsertCompilationLocal(compId, {
-        title, status: finalStatus, coverPath,
+        title, description, status: finalStatus, coverPath,
         trackCount: survivors.length, totalDuration: total,
       });
       // Drop the deleted rows from the working list now they're gone server-side.

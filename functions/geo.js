@@ -173,3 +173,21 @@ export function geoSongFields(geo) {
     geoV: GEO_VERSION,
   };
 }
+
+// Song fields an author/admin can set by hand (compilation editor, upload form,
+// /validate). Each group is guarded by its flag: `geoManual` / `yearManual`.
+const GEO_FIELDS = [
+  'artistCountry', 'artistCountryCode', 'artistRegion', 'artistRegionCode',
+  'artistTown', 'geoSource', 'geoAlternatives', 'geoV',
+];
+
+/**
+ * Drop from an automatic enrichment patch every field a human has already set on
+ * `current` (the song doc as it stands), so enrichment never overwrites them.
+ */
+export function withoutManualFields(fields, current) {
+  const out = { ...fields };
+  if (current?.yearManual) delete out.year;
+  if (current?.geoManual) for (const k of GEO_FIELDS) delete out[k];
+  return out;
+}

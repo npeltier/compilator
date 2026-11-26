@@ -34,6 +34,7 @@ import {
   authorSlug,
   firstPlaceCountries,
   getCompilation,
+  isCompVisible,
   trackFromSongId,
   updateUserLocal,
 } from '../catalog.js';
@@ -345,7 +346,7 @@ export async function mount(el) {
 
   function renderLikedComps() {
     // Drop ids whose compilation is no longer in the catalog (deleted).
-    const all = likedCompilationIds().map(getCompilation).filter(Boolean)
+    const all = likedCompilationIds().map(getCompilation).filter(isCompVisible)
       .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
     likedCompsCountEl.textContent = all.length ? `${all.length} compilation${all.length > 1 ? 's' : ''}` : '';
     likedCompsEmptyEl.hidden = all.length > 0;

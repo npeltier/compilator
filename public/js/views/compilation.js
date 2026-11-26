@@ -17,7 +17,8 @@ import {
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js';
 import { coverUrl, invalidateCover } from '../image-url.js';
-import { doublonChipsHTML, enrichFactsHTML, paintDoublonCovers, escape } from '../track-meta.js';
+import { doublonChipsHTML, enrichFactsHTML, paintDoublonCovers, escape, yearCountryHTML } from '../track-meta.js';
+import { suggestTrackMeta } from '../track-suggest.js';
 import { playQueue } from '../player.js';
 import { ensureCommunityReactionsLoaded } from '../community-reactions.js';
 import { createReactionControl } from '../reaction-control.js';
@@ -31,6 +32,7 @@ import {
   authorSlug,
   displayNameFor,
   getCompilation,
+  isCompVisible,
   removeCompilationLocal,
   updateSongLocal,
 } from '../catalog.js';
@@ -46,6 +48,7 @@ import {
   recomputeDoublons,
 } from '../upload-pipeline.js';
 import { navigate } from '../router.js';
+import { createRichTextEditor, sanitizeRichText, DESCRIPTION_MAX } from '../rich-text.js';
 import { avatarHTML, paintAvatars } from '../avatar.js';
 
 function fmt(s) {
@@ -71,8 +74,8 @@ export async function mount(el, { params }) {
   const emailKey = user.email.toLowerCase();
   const canEdit = comp.author === emailKey || isAdminSync(user.email);
 
-  // Unpublished compilations are private to their author (and admins).
-  if (comp.status !== 'published' && !canEdit) {
+  // Unpublished compilations are private to their author — admins included.
+  if (!isCompVisible(comp)) {
     main.innerHTML = '<div class="notice">Compilation introuvable.</div>';
     return;
   }
@@ -100,6 +103,8 @@ export async function mount(el, { params }) {
       artistRegion: s.artistRegion || null,
       artistTown: s.artistTown || null,
       discogsUrl: s.discogs?.releaseUrl || null,
+      yearManual: !!s.yearManual,
+      geoManual: !!s.geoManual,
     };
   });
 
@@ -135,6 +140,7 @@ export async function mount(el, { params }) {
     rxControls.forEach((c) => c.unsub());
     rxControls = [];
     const totalDur = recomputeTotal();
+    const descriptionHTML = sanitizeRichText(comp.description);
     main.innerHTML = `
       <div class="detail-hero">
         <div class="art ${comp.coverPath ? '' : 'placeholder'}" id="hero-art"></div>
@@ -151,6 +157,7 @@ export async function mount(el, { params }) {
           </div>
         </div>
       </div>
+      ${descriptionHTML ? `<section class="comp-description rich">${descriptionHTML}</section>` : ''}
       <ol class="tracklist" id="tracks"></ol>
     `;
     paintHeroCover();
@@ -166,10 +173,11 @@ export async function mount(el, { params }) {
           <div class="tk-text">
             <div class="title">${escape(t.title)}</div>
             <div class="artist">${escape(t.artist)}</div>
-            ${enrichFactsHTML(t)}
+            ${enrichFactsHTML(t, { yearCountry: false })}
           </div>
           ${doublonChipsHTML(t.doublons, id)}
         </div>
+        ${yearCountryHTML(t)}
         <span class="dur">${fmt(t.duration)}</span>
       `;
       li.addEventListener('click', (e) => {
@@ -224,6 +232,7 @@ export async function mount(el, { params }) {
     // Snapshot current state — Cancel restores it.
     editState = {
       title: liveCompTitle,
+      descriptionEditor: null,
       author: comp.author || '',
       rows: songs.map((t) => ({
         songId: t.songId,
@@ -235,9 +244,13 @@ export async function mount(el, { params }) {
         artistCountry: t.artistCountry || '',
         artistCountryCode: t.artistCountryCode || '',
         artistRegion: t.artistRegion || '',
+        // A value the author set (or cleared) by hand is never re-proposed.
+        yearTouched: !!t.yearManual,
+        geoTouched: !!t.geoManual,
         deleted: false,
       })),
     };
+    const thisEdit = editState;
 
     // Admin-only author dropdown. Options union /users (signed-in) and
     // /allowlist (allowlisted but not yet signed in). Current author is
@@ -277,6 +290,10 @@ export async function mount(el, { params }) {
         </div>
       </div>
       <div id="edError" class="error" hidden></div>
+      <section class="comp-description-edit">
+        <label>Description</label>
+        <div id="edDescription"></div>
+      </section>
       <div class="actions" style="margin:8px 0;">
         <button class="btn-ghost" id="addTrackBtn">➕ Ajouter un morceau</button>
       </div>
@@ -294,10 +311,16 @@ export async function mount(el, { params }) {
       editState.title = e.target.value;
     });
 
+    editState.descriptionEditor = createRichTextEditor(comp.description || '', {
+      placeholder: 'Raconte ta compil : le fil rouge, les anecdotes, les dédicaces…',
+    });
+    main.querySelector('#edDescription').appendChild(editState.descriptionEditor.el);
+
     const list = main.querySelector('#edTracks');
     renderEditRows(list);
     // Once the country list resolves, re-render so the selects are populated.
-    countriesReady.then(() => { if (mode === 'edit') renderEditRows(list); });
+    countriesReady.then(() => { if (editState === thisEdit) renderEditRows(list); });
+    thisEdit.rows.forEach((r) => proposeMeta(r, thisEdit));
 
     main.querySelector('#cancelEdit').addEventListener('click', () => renderView());
     main.querySelector('#saveEdit').addEventListener('click', () => saveEdit());
@@ -396,9 +419,16 @@ export async function mount(el, { params }) {
           label: s.label || null,
           artistBio: s.artistBio || null,
           artistCountry: s.artistCountry || null,
+          artistCountryCode: s.artistCountryCode || null,
+          artistRegion: s.artistRegion || null,
           artistTown: s.artistTown || null,
           discogsUrl: s.discogs?.releaseUrl || null,
         });
+        row.year = s.year || '';
+        row.artistCountry = s.artistCountry || '';
+        row.artistCountryCode = s.artistCountryCode || '';
+        row.artistRegion = s.artistRegion || '';
+        proposeMeta(row, editState);
       } catch (err) {
         const idx = editState.rows.indexOf(row);
         if (idx >= 0) editState.rows.splice(idx, 1);
@@ -477,6 +507,50 @@ export async function mount(el, { params }) {
     input.click();
   }
 
+  // Fill a row's blank year / country with an automatic lookup, as a proposal
+  // (styled `.auto`) the author can keep or overwrite. Never touches a value
+  // the author typed. On Save an untouched proposal is written like the
+  // server-side enrichment would; anything the author edits is stamped manual.
+  async function proposeMeta(r, state) {
+    if (r.deleted || !r.songId) return;
+    if ((r.year || r.yearTouched) && (r.artistCountryCode || r.geoTouched)) return;
+    const sug = await suggestTrackMeta(r.artist, r.title);
+    if (!sug || editState !== state) return;
+    if (!r.year && !r.yearTouched && sug.year) {
+      r.year = String(sug.year);
+      r.yearAuto = true;
+    }
+    if (!r.artistCountryCode && !r.geoTouched && sug.artistCountryCode) {
+      r.artistCountryCode = sug.artistCountryCode;
+      r.artistCountry = sug.artistCountry || '';
+      r.artistRegion = sug.artistRegion || '';
+      r.geoSuggestion = sug;
+      r.geoAuto = true;
+    }
+    paintRowMeta(r);
+  }
+
+  // Push a row's year/country/region into its existing inputs (no re-render, so
+  // focus and in-progress typing elsewhere are preserved).
+  function paintRowMeta(r) {
+    const li = r._li;
+    if (!li || !li.isConnected) return;
+    const yearEl = li.querySelector('.ed-year');
+    const countryEl = li.querySelector('.ed-country');
+    const regionEl = li.querySelector('.ed-region');
+    if (yearEl && document.activeElement !== yearEl) yearEl.value = r.year || '';
+    if (countryEl) {
+      if (![...countryEl.options].some((o) => o.value === r.artistCountryCode)) {
+        countryEl.add(new Option(r.artistCountry || r.artistCountryCode, r.artistCountryCode));
+      }
+      countryEl.value = r.artistCountryCode || '';
+    }
+    if (regionEl && document.activeElement !== regionEl) regionEl.value = r.artistRegion || '';
+    yearEl?.classList.toggle('auto', !!r.yearAuto);
+    countryEl?.classList.toggle('auto', !!r.geoAuto);
+    regionEl?.classList.toggle('auto', !!r.geoAuto && !!r.artistRegion);
+  }
+
   function renderEditRows(list) {
     list.innerHTML = '';
     editState.rows.forEach((r, i) => {
@@ -496,7 +570,7 @@ export async function mount(el, { params }) {
           <input class="ed-artist" placeholder="Artiste" value="${escape(r.artist)}" ${r.uploading ? 'disabled' : ''}>
           ${r.uploading ? '' : `
           <div class="ed-meta">
-            <input class="ed-year" placeholder="Année" inputmode="numeric" value="${escape(r.year)}">
+            <input class="ed-year" placeholder="Année" inputmode="numeric" value="${escape(r.year)}" title="Année de sortie (proposition automatique en italique)">
             <select class="ed-country">${countryOpts}</select>
             <input class="ed-region" placeholder="Région" value="${escape(r.artistRegion)}">
           </div>`}
@@ -517,11 +591,22 @@ export async function mount(el, { params }) {
 
       li.querySelector('.ed-title').addEventListener('input', (e) => { r.title = e.target.value; });
       li.querySelector('.ed-artist').addEventListener('input', (e) => { r.artist = e.target.value; });
-      li.querySelector('.ed-year').addEventListener('input', (e) => { r.year = e.target.value; });
-      li.querySelector('.ed-region').addEventListener('input', (e) => { r.artistRegion = e.target.value; });
+      li.querySelector('.ed-year').addEventListener('input', (e) => {
+        r.year = e.target.value;
+        r.yearTouched = true;
+        r.yearAuto = false;
+        e.target.classList.remove('auto');
+      });
+      const markGeoTouched = () => {
+        r.geoTouched = true;
+        r.geoAuto = false;
+        li.querySelectorAll('.ed-country, .ed-region').forEach((x) => x.classList.remove('auto'));
+      };
+      li.querySelector('.ed-region').addEventListener('input', (e) => { r.artistRegion = e.target.value; markGeoTouched(); });
       li.querySelector('.ed-country').addEventListener('change', (e) => {
         r.artistCountryCode = e.target.value;
         r.artistCountry = e.target.value ? (countryName(editCountries, e.target.value) || '') : '';
+        markGeoTouched();
       });
       li.querySelector('.ed-delete').addEventListener('click', () => {
         r.deleted = true;
@@ -550,6 +635,7 @@ export async function mount(el, { params }) {
         renderEditRows(list);
       });
       list.appendChild(li);
+      paintRowMeta(r);
     });
     updateStats();
   }
@@ -635,6 +721,14 @@ export async function mount(el, { params }) {
         batch.update(compRef, { title: trimmedTitle, updatedAt: serverTimestamp() });
       }
 
+      const description = editState.descriptionEditor.getHTML();
+      if (description.length > DESCRIPTION_MAX) {
+        throw new Error(`description trop longue (${description.length} / ${DESCRIPTION_MAX} caractères)`);
+      }
+      if (description !== (comp.description || '')) {
+        batch.update(compRef, { description, updatedAt: serverTimestamp() });
+      }
+
       // Author reassignment (admin only — the dropdown isn't rendered for
       // non-admins so editState.author stays at its initial value).
       if (editState.author && editState.author !== comp.author) {
@@ -670,19 +764,32 @@ export async function mount(el, { params }) {
 
         // Year + geo, editable by the author/admin. A change stamps `geoManual`
         // so the geo backfill/enrichment never overwrites the correction.
+        // An untouched automatic proposal is written as the enrichment would
+        // have; only a value the author typed is stamped manual.
         const yr = /^\d{4}$/.test(String(r.year).trim()) ? Number(r.year) : null;
-        if (yr !== (original.year || null)) update.year = yr;
-        if ((r.artistCountryCode || '') !== (original.artistCountryCode || '')) {
-          update.artistCountryCode = r.artistCountryCode || null;
-          update.artistCountry = r.artistCountry || null;
+        if (yr !== (original.year || null)) {
+          update.year = yr;
+          if (!r.yearAuto) update.yearManual = true;
         }
-        if ((r.artistRegion || '') !== (original.artistRegion || '')) {
-          update.artistRegion = r.artistRegion || null;
-          // The paired code the lookup stored alongside the region — left
-          // behind, it contradicts the region just cleared or rewritten.
-          update.artistRegionCode = null;
+        const geoAccepted = r.geoAuto && r.geoSuggestion;
+        if (geoAccepted && (r.artistCountryCode || '') !== (original.artistCountryCode || '')) {
+          for (const k of ['artistCountry', 'artistCountryCode', 'artistRegion', 'artistRegionCode',
+            'artistTown', 'geoSource', 'geoAlternatives', 'geoV']) {
+            update[k] = r.geoSuggestion[k] ?? null;
+          }
+        } else if (!geoAccepted) {
+          if ((r.artistCountryCode || '') !== (original.artistCountryCode || '')) {
+            update.artistCountryCode = r.artistCountryCode || null;
+            update.artistCountry = r.artistCountry || null;
+          }
+          if ((r.artistRegion || '') !== (original.artistRegion || '')) {
+            update.artistRegion = r.artistRegion || null;
+            // The paired code the lookup stored alongside the region — left
+            // behind, it contradicts the region just cleared or rewritten.
+            update.artistRegionCode = null;
+          }
         }
-        if ('artistCountryCode' in update || 'artistCountry' in update || 'artistRegion' in update) {
+        if (!geoAccepted && ('artistCountryCode' in update || 'artistCountry' in update || 'artistRegion' in update)) {
           update.geoManual = true;
           // Human answer — drop any provisional marker so the song stops being
           // flagged in /validate and re-resolved by the backfill.
@@ -750,6 +857,7 @@ export async function mount(el, { params }) {
       if (editState.author && editState.author !== comp.author) {
         comp.author = editState.author;
       }
+      comp.description = description;
       songs = surviving.map((r, i) => {
         const original = songs.find((t) => t.songId === r.songId);
         const patch = patches.get(r.songId);

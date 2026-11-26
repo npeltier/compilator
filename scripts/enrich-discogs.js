@@ -21,6 +21,7 @@ import admin from 'firebase-admin';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { readFileSync } from 'fs';
 import { enrichSong } from '../functions/discogs.js';
+import { withoutManualFields } from '../functions/geo.js';
 
 const PROJECT = process.env.GCLOUD_PROJECT
   || JSON.parse(readFileSync(new URL('../.firebaserc', import.meta.url))).projects.default;
@@ -61,7 +62,8 @@ async function run() {
     if (!FORCE && (data.enrichStatus || data.enrichedAt)) { tally.already++; continue; }
     try {
       const fields = await enrichSong(data, token);
-      await ref.set({ ...fields, enrichedAt: FieldValue.serverTimestamp() }, { merge: true });
+      // --force must not clobber a year/country an author corrected by hand.
+      await ref.set({ ...withoutManualFields(fields, data), enrichedAt: FieldValue.serverTimestamp() }, { merge: true });
       tally[fields.enrichStatus] = (tally[fields.enrichStatus] || 0) + 1;
       console.log(`${fields.enrichStatus.padEnd(7)} ${data.artist || '?'} – ${data.title || '?'}`);
     } catch (err) {

@@ -148,22 +148,20 @@ export function allSongs() { return [...songsById.values()]; }
 export function getCompilation(id) { return compilationsById.get(id); }
 export function allCompilations() { return [...compilationsById.values()]; }
 
-// Draft visibility. Drafts are private to their author (and admins) until
-// published; everyone else must not see them in listings, search or shuffle.
+// Draft visibility. Drafts are private to their author until published —
+// nobody else (admins included) sees them in listings, search, shuffle or links.
 // The current viewer is set once at boot (see app.js). Reads are allowlisted at
 // the DB level — same friends-only tradeoff as reactions — so this is a
 // client-side filter, not a security boundary.
 let viewerEmail = '';
-let viewerIsAdmin = false;
-export function setViewer(email, isAdmin) {
+export function setViewer(email) {
   viewerEmail = (email || '').toLowerCase();
-  viewerIsAdmin = !!isAdmin;
 }
 export function isCompVisible(comp) {
   if (!comp) return false;
-  return comp.status === 'published' || viewerIsAdmin || comp.author === viewerEmail;
+  return comp.status === 'published' || comp.author === viewerEmail;
 }
-// Compilations the current viewer may see (published + own/all drafts).
+// Compilations the current viewer may see (published + own drafts).
 export function visibleCompilations() {
   return allCompilations().filter(isCompVisible);
 }
@@ -460,6 +458,7 @@ export function trackFromSongId(songId) {
   const s = songsById.get(songId);
   if (!s) return null;
   const comp = compilationsById.get(s.compilationId);
+  if (!isCompVisible(comp)) return null; // another author's draft
   return {
     songId,
     storagePath: s.storagePath,

@@ -18,6 +18,7 @@ import {
   emailFromAuthorSlug,
   firstPlaceCountries,
   getCompilation,
+  isCompVisible,
   getUser,
   trackFromSongId,
 } from '../catalog.js';
@@ -312,7 +313,7 @@ export async function mount(el, { params }) {
   async function fetchHisLikedComps() {
     const snap = await getDocs(collection(db, 'users', emailKey, 'likedCompilations'));
     // Resolve to compilations still in the catalog, newest first.
-    hisLikedComps = snap.docs.map((d) => getCompilation(d.id)).filter(Boolean)
+    hisLikedComps = snap.docs.map((d) => getCompilation(d.id)).filter(isCompVisible)
       .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
     renderHisLikedComps();
   }

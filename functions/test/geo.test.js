@@ -6,7 +6,7 @@ const lookupArtistByDiscogsId = jest.fn();
 jest.unstable_mockModule('../musicbrainz.js', () => ({ lookupArtistGeo, lookupArtistByDiscogsId }));
 
 const {
-  resolveArtistGeo, geoSongFields, isGeoResolved, GEO_VERSION, AMBIGUOUS_SOURCE,
+  resolveArtistGeo, geoSongFields, isGeoResolved, withoutManualFields, GEO_VERSION, AMBIGUOUS_SOURCE,
 } = await import('../geo.js');
 
 // Minimal Firestore stand-in: artistMeta docs live in `docs`, keyed by doc id.
@@ -171,5 +171,38 @@ describe('geoSongFields', () => {
     expect(fields.artistCountry).toBeNull();
     expect(fields.geoSource).toBe('none');
     expect(isGeoResolved(fields)).toBe(false);
+  });
+});
+
+describe('withoutManualFields', () => {
+  const patch = {
+    year: 1979, label: 'Factory', artistBio: 'bio',
+    ...geoSongFields({ country: 'France', countryCode: 'FR', region: 'IDF', town: 'Paris', source: 'musicbrainz' }),
+  };
+
+  test('passes everything through when nothing was set by hand', () => {
+    expect(withoutManualFields(patch, {})).toEqual(patch);
+    expect(withoutManualFields(patch, undefined)).toEqual(patch);
+  });
+
+  test('keeps a hand-set year', () => {
+    const out = withoutManualFields(patch, { yearManual: true });
+    expect(out).not.toHaveProperty('year');
+    expect(out.artistCountryCode).toBe('FR');
+  });
+
+  test('keeps every hand-set geo field, but still applies year/label/bio', () => {
+    const out = withoutManualFields(patch, { geoManual: true });
+    for (const k of ['artistCountry', 'artistCountryCode', 'artistRegion', 'artistRegionCode',
+      'artistTown', 'geoSource', 'geoAlternatives', 'geoV']) {
+      expect(out).not.toHaveProperty(k);
+    }
+    expect(out).toMatchObject({ year: 1979, label: 'Factory', artistBio: 'bio' });
+  });
+
+  test('does not mutate its input', () => {
+    withoutManualFields(patch, { yearManual: true, geoManual: true });
+    expect(patch.year).toBe(1979);
+    expect(patch.artistCountryCode).toBe('FR');
   });
 });
