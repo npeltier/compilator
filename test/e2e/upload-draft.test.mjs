@@ -80,7 +80,7 @@ async function run() {
     await page.fill('#password', PASSWORD);
     await page.click('button[type=submit]');
     await page.waitForURL((u) => !u.pathname.includes('login'), { timeout: 20000 });
-    await page.waitForSelector('#shuffleRow', { timeout: 20000 }); // app booted
+    await page.waitForSelector('#shuffleRow', { state: 'attached', timeout: 20000 }); // app booted
     ok('logged in');
 
     step('open /upload (fresh) and save a draft with one track');
@@ -114,7 +114,10 @@ async function run() {
     // The hand-set year/country must survive the background enrichment trigger.
     const songRef = db.collection('compilations').doc(draftId).collection('songs');
     let song;
-    for (let i = 0; i < 60; i++) {
+    // enrichSongOnCreate is serialized (maxInstances: 1) and each run does a live
+    // MusicBrainz lookup (8-16s on CI), so songs created by earlier e2e suites
+    // can queue ahead of ours: allow up to 2 minutes.
+    for (let i = 0; i < 240; i++) {
       song = (await songRef.get()).docs[0].data();
       if (song.enrichStatus) break;
       await new Promise((r) => setTimeout(r, 500));
@@ -136,7 +139,7 @@ async function run() {
       await page.waitForSelector('.notice', { timeout: 20000 });
       assert.match(await page.textContent('#main'), /introuvable/i);
       await page.goto(`${HOSTING}/`);
-      await page.waitForSelector('#shuffleRow', { timeout: 20000 });
+      await page.waitForSelector('#shuffleRow', { state: 'attached', timeout: 20000 });
       assert.ok(!(await page.textContent('body')).includes('Brouillon secret'), 'draft must not be listed');
       ok('draft page + listing hidden for admin');
     } finally {
