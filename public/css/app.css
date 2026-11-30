@@ -183,6 +183,8 @@ label {
   cursor: pointer;
 }
 .search-item:hover { background: var(--bg-elev); }
+.search-item .si-comp { color: var(--accent-soft); text-decoration: none; }
+.search-item .si-comp:hover { text-decoration: underline; }
 .search-item .si-icon {
   flex-shrink: 0;
   width: 28px;

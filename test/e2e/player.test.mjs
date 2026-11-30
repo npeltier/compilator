@@ -293,6 +293,14 @@ async function run() {
     await page.waitForURL((u) => u.pathname === `/c/${COMP2.id}`, { timeout: 20000 });
     ok(`navigated to /c/${COMP2.id}`);
 
+    step('search by SONG → click its compilation name → navigates there (no new track)');
+    const playingBefore = await page.textContent('#pb-title');
+    await search('PTEST Song Two', 'Morceaux', 'PTEST Song Two');
+    await page.click('#searchResults .search-item .si-comp');
+    await page.waitForURL((u) => u.pathname === `/c/${COMP1.id}`, { timeout: 20000 });
+    assert.equal(await page.textContent('#pb-title'), playingBefore, 'clicking the compilation link must not play the song');
+    ok(`navigated to /c/${COMP1.id}, still playing "${playingBefore}"`);
+
     step('search by AUTHOR name → click → navigates to the author page');
     await search(AUTHOR_NAME, 'Auteurs', AUTHOR_NAME);
     await clickResult('Auteurs', AUTHOR_NAME);

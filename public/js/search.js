@@ -115,7 +115,8 @@ export function initSearch() {
       panel.appendChild(group('Morceaux', songs.map((t) => item({
         icon: '♪',
         title: t.title,
-        sub: [t.artist, t.compilationTitle].filter(Boolean).join(' · '),
+        sub: t.artist,
+        compLink: t.compilationId ? { id: t.compilationId, title: t.compilationTitle } : null,
         onClick: () => pickSong(t.songId),
       }))));
     }
@@ -135,17 +136,36 @@ export function initSearch() {
     return wrap;
   }
 
-  function item({ icon, iconHTML, title, sub, onClick }) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
+  // `compLink` adds a link to the song's compilation inside the row; a <button>
+  // can't contain a link, so such rows are a focusable div acting as a button.
+  function item({ icon, iconHTML, title, sub, compLink, onClick }) {
+    const btn = document.createElement(compLink ? 'div' : 'button');
+    if (compLink) {
+      btn.setAttribute('role', 'button');
+      btn.tabIndex = 0;
+      btn.addEventListener('keydown', (e) => {
+        if (e.target === btn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); }
+      });
+    } else {
+      btn.type = 'button';
+    }
     btn.className = 'search-item';
+    const subHTML = [
+      sub ? escape(sub) : '',
+      compLink?.title ? `<a class="si-comp" href="/c/${encodeURIComponent(compLink.id)}">${escape(compLink.title)}</a>` : '',
+    ].filter(Boolean).join(' · ');
     btn.innerHTML = `
       <span class="si-icon">${iconHTML ?? escape(icon ?? '')}</span>
       <span class="si-text">
         <span class="si-title">${escape(title)}</span>
-        ${sub ? `<span class="si-sub">${escape(sub)}</span>` : ''}
+        ${subHTML ? `<span class="si-sub">${subHTML}</span>` : ''}
       </span>
     `;
+    btn.querySelector('.si-comp')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pickCompilation(compLink.id);
+    });
     btn.addEventListener('click', onClick);
     return btn;
   }
