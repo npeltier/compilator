@@ -127,7 +127,11 @@ label {
   letter-spacing: 0.04em;
   border: none;
   text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
+.brand-icon { width: 1.2em; height: 1.2em; image-rendering: pixelated; flex-shrink: 0; }
 .brand:hover { color: var(--accent); }
 /* -------- top-bar search -------- */
 .topbar-search {
