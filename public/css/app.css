@@ -870,14 +870,14 @@ body.pf-open { overflow: hidden; }
 }
 .player-full .pf-track {
   display: flex;
-  width: 200%;
-  flex-shrink: 0; /* don't let the viewport squeeze the 200% track to fit — that
-                     would pull the second screen into view beside the first */
+  width: 300%;
+  flex-shrink: 0; /* don't let the viewport squeeze the 300% track to fit — that
+                     would pull the next screen into view beside the current one */
   transition: transform 260ms ease;
 }
 .player-full .pf-screen {
-  width: 50%;
-  flex: 0 0 50%;
+  width: calc(100% / 3);
+  flex: 0 0 calc(100% / 3);
   box-sizing: border-box;
   padding: 44px 32px 24px;
   display: flex;
@@ -963,6 +963,10 @@ body.pf-open { overflow: hidden; }
    having the overflow clipped. */
 .player-full .pf-meta { width: 100%; max-width: 520px; margin: auto 0; }
 .player-full .pf-meta-empty { color: var(--ink-faint); font-style: italic; text-align: center; margin-top: 40px; }
+/* screen 3 (phones) — compilation description */
+.player-full .pf-desc { width: 100%; max-width: 520px; margin: auto 0; }
+.player-full .pf-desc-title { font-family: var(--display); font-size: 22px; letter-spacing: 0.03em; margin: 0 0 14px; }
+.player-full .pf-dot[hidden] { display: none; }
 /* The detail screen renders .pfd (see "player: detail screen" below); the .tk-*
    enrichment line is the compilation page's inline variant. */
 
@@ -1660,7 +1664,20 @@ input.auto, select.auto,
 .rich ul, .rich ol { margin: 0 0 0.9em; padding-left: 1.4em; }
 .rich blockquote { margin: 0 0 0.9em; padding-left: 14px; border-left: 3px solid var(--accent); color: var(--ink-dim); font-style: italic; }
 .rich a { color: var(--accent-soft); }
-.comp-description { max-width: 72ch; margin: 8px 0 32px; color: var(--ink); }
+.comp-description-wrap { max-width: 72ch; margin: 24px 0; }
+/* On phones the description lives on the full-screen player's last screen. */
+@media (max-width: 720px) { .comp-description-wrap { display: none; } }
+.comp-description { color: var(--ink-dim); font-size: 14px; line-height: 1.55; }
+.comp-description.collapsed {
+  max-height: 6.2em; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+.comp-description-toggle {
+  background: none; border: none; padding: 4px 0 0; cursor: pointer;
+  color: var(--accent-soft); font-size: 13px;
+}
+.comp-description-toggle:hover { text-decoration: underline; }
 .comp-description-edit { margin: 16px 0 24px; }
 
 .rte { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-elev); }

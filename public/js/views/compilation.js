@@ -35,6 +35,7 @@ import {
   isCompVisible,
   removeCompilationLocal,
   updateSongLocal,
+  upsertCompilationLocal,
 } from '../catalog.js';
 import { isAdminSync } from '../auth-guard.js';
 import { loadCountryOptions, countryOptionsHTML, countryName } from '../countries.js';
@@ -157,9 +158,24 @@ export async function mount(el, { params }) {
           </div>
         </div>
       </div>
-      ${descriptionHTML ? `<section class="comp-description rich">${descriptionHTML}</section>` : ''}
       <ol class="tracklist" id="tracks"></ol>
+      ${descriptionHTML ? `<div class="comp-description-wrap"><section class="comp-description rich collapsed" id="compDesc">${descriptionHTML}</section><button type="button" class="comp-description-toggle" id="compDescToggle" hidden aria-expanded="false">Lire la suite</button></div>` : ''}
     `;
+    const descEl = main.querySelector('#compDesc');
+    if (descEl) {
+      const toggle = main.querySelector('#compDescToggle');
+      // Hidden (phones) → can't measure; keep it collapsible for a later resize.
+      if (!descEl.offsetParent || descEl.scrollHeight > descEl.clientHeight + 1) {
+        toggle.hidden = false;
+        toggle.addEventListener('click', () => {
+          const expanded = descEl.classList.toggle('collapsed') === false;
+          toggle.textContent = expanded ? 'Réduire' : 'Lire la suite';
+          toggle.setAttribute('aria-expanded', String(expanded));
+        });
+      } else {
+        descEl.classList.remove('collapsed');
+      }
+    }
     paintHeroCover();
     paintAvatars(main);
 
@@ -858,6 +874,7 @@ export async function mount(el, { params }) {
         comp.author = editState.author;
       }
       comp.description = description;
+      upsertCompilationLocal(id, { description });
       songs = surviving.map((r, i) => {
         const original = songs.find((t) => t.songId === r.songId);
         const patch = patches.get(r.songId);

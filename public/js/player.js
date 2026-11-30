@@ -20,8 +20,9 @@ import { ensureCommunityReactionsLoaded } from './community-reactions.js';
 import { createReactionControl } from './reaction-control.js';
 import { coverUrl } from './image-url.js';
 import { navigate } from './router.js';
-import { ensureSongsLoaded, getSong } from './catalog.js';
-import { artistDetailHTML, paintDoublonCovers } from './track-meta.js';
+import { ensureSongsLoaded, getSong, getCompilation } from './catalog.js';
+import { sanitizeRichText } from './rich-text.js';
+import { artistDetailHTML, paintDoublonCovers, escape as escapeHTML } from './track-meta.js';
 import {
   initCast, isCasting, requestCastSession, castTrack, castPlayPause, castSeek,
 } from './cast.js';
@@ -469,11 +470,15 @@ function buildFullscreen() {
         <section class="pf-screen pf-screen-2">
           <div class="pf-meta" id="pf-meta"></div>
         </section>
+        <section class="pf-screen pf-screen-3">
+          <div class="pf-desc" id="pf-desc"></div>
+        </section>
       </div>
     </div>
     <div class="pf-dots">
       <button class="pf-dot" data-screen="0" aria-label="Écran 1"></button>
       <button class="pf-dot" data-screen="1" aria-label="Écran 2"></button>
+      <button class="pf-dot" data-screen="2" aria-label="Description de la compilation" hidden></button>
     </div>
   `;
   document.body.appendChild(fsEl);
@@ -517,18 +522,24 @@ function buildFullscreen() {
   window.addEventListener('resize', () => { if (fsOpen) goScreen(fsScreen); });
 }
 
-// Two screens everywhere: the cover/transport view and the detail view. Desktop
-// used to stop at screen 0 because the details were only on the compilation page.
+// Cover/transport + detail screens everywhere. On phones, a third screen shows
+// the compilation description (on desktop it sits at the bottom of /c/:id).
+const mobileMq = window.matchMedia('(max-width: 720px)');
+let pfHasDesc = false;
 function maxScreen() {
-  return 1;
+  return pfHasDesc && mobileMq.matches ? 2 : 1;
 }
 
 function goScreen(i) {
-  fsScreen = Math.max(0, Math.min(maxScreen(), i));
-  fsEl.querySelector('#pf-strack').style.transform = `translateX(-${fsScreen * 50}%)`;
+  const max = maxScreen();
+  fsScreen = Math.max(0, Math.min(max, i));
+  fsEl.querySelector('#pf-strack').style.transform = `translateX(-${(fsScreen * 100) / 3}%)`;
   fsEl.querySelector('#pf-prev-screen').hidden = fsScreen === 0;
-  fsEl.querySelector('#pf-next-screen').hidden = fsScreen === 1;
-  fsEl.querySelectorAll('.pf-dot').forEach((d, idx) => d.classList.toggle('active', idx === fsScreen));
+  fsEl.querySelector('#pf-next-screen').hidden = fsScreen === max;
+  fsEl.querySelectorAll('.pf-dot').forEach((d, idx) => {
+    d.classList.toggle('active', idx === fsScreen);
+    d.hidden = idx > max;
+  });
 }
 
 function openFullscreen() {
@@ -593,6 +604,14 @@ async function updateFullscreen() {
   } else {
     pfRxControl.refresh();
   }
+
+  // Screen 3 (phones): the compilation description.
+  const descHTML = sanitizeRichText(getCompilation(t.compilationId)?.description);
+  pfHasDesc = !!descHTML;
+  fsEl.querySelector('#pf-desc').innerHTML = descHTML
+    ? `<h2 class="pf-desc-title">${escapeHTML(t.compilationTitle || getCompilation(t.compilationId)?.title || '')}</h2><div class="comp-description rich">${descHTML}</div>`
+    : '';
+  goScreen(fsScreen);
 
   // Screen 2: the full artist/track detail panel — looked up from the catalog by
   // songId (the queue track may lack enrichment when built outside compilation view).
