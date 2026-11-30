@@ -50,6 +50,7 @@ export function start(el) {
     if (!a) return;
     if (a.target && a.target !== '_self') return;
     if (a.hasAttribute('data-external')) return;
+    if (a.hasAttribute('download')) return;
     if (a.getAttribute('href')?.startsWith('#')) return;
     if (a.origin !== location.origin) return;
     // Let real files (login.html, etc.) load normally.

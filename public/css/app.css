@@ -561,6 +561,7 @@ h3 { font-size: 24px; letter-spacing: 0.04em; }
 
 /* -------- compilation detail -------- */
 .detail-hero {
+  position: relative;
   display: grid;
   /* Cover scales from ~200 to 320px depending on viewport, then collapses below. */
   grid-template-columns: minmax(0, clamp(220px, 28vw, 320px)) 1fr;
@@ -575,6 +576,17 @@ h3 { font-size: 24px; letter-spacing: 0.04em; }
   box-shadow: var(--shadow);
 }
 .detail-hero .meta { display: flex; flex-direction: column; justify-content: flex-end; }
+.comp-download {
+  position: absolute; top: 0; right: 0;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px; border: none; border-radius: var(--radius);
+  background: transparent; color: var(--ink-faint); cursor: pointer;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.comp-download:hover { background: var(--bg-elev); color: var(--accent); }
+.comp-download:disabled { cursor: progress; color: var(--accent-soft); }
+.comp-download .dl-progress:empty { display: none; }
+@media (max-width: 720px) { .comp-download { display: none; } }
 .detail-hero h1 { margin-bottom: 8px; }
 .detail-hero .by { font-size: 18px; color: var(--ink-dim); font-style: italic; }
 .detail-hero .stats {

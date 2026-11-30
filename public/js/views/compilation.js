@@ -144,6 +144,10 @@ export async function mount(el, { params }) {
     const descriptionHTML = sanitizeRichText(comp.description);
     main.innerHTML = `
       <div class="detail-hero">
+        <button class="comp-download icon" id="downloadComp" type="button" title="Télécharger la compilation (zip)" aria-label="Télécharger la compilation">
+          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" shape-rendering="crispEdges" fill="currentColor"><path d="M7 1h2v8h2v-1h1v1h-1v1h-1v1H9v1H7v-1H6v-1H5V9H4V8h1v1h2zM2 12h2v1h8v-1h2v3H2z"/></svg>
+          <span class="dl-progress" id="downloadProgress"></span>
+        </button>
         <div class="art ${comp.coverPath ? '' : 'placeholder'}" id="hero-art"></div>
         <div class="meta">
           <p class="eyebrow">${comp.season === 'noel' ? '❄ Noël' : '☀ Été'} ${comp.year || ''}${comp.status === 'draft' ? ' · brouillon' : ''}</p>
@@ -230,6 +234,25 @@ export async function mount(el, { params }) {
       playQueue(songs, { startIndex: 0, sourceLabel: liveCompTitle });
     });
     main.querySelector('#likeComp').addEventListener('click', () => toggleCompLike(id));
+    const dlBtn = main.querySelector('#downloadComp');
+    dlBtn.addEventListener('click', async () => {
+      if (dlBtn.disabled) return;
+      dlBtn.disabled = true;
+      const prog = main.querySelector('#downloadProgress');
+      try {
+        const { downloadCompilation } = await import('../download.js');
+        await downloadCompilation(
+          { comp, title: liveCompTitle, albumArtist: displayNameFor(comp.author), songs },
+          (done, total) => { prog.textContent = done < total ? `${done}/${total}` : 'zip…'; },
+        );
+        prog.textContent = '';
+      } catch (e) {
+        console.error('download failed', e);
+        prog.textContent = 'échec';
+      } finally {
+        dlBtn.disabled = false;
+      }
+    });
     renderCompLike();
     main.querySelector('#editBtn')?.addEventListener('click', () => renderEdit());
   }

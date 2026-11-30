@@ -19,6 +19,7 @@
 // (In CI it runs inside `firebase emulators:exec` after seed + the other e2es.)
 
 import { strict as assert } from 'node:assert';
+import { readFile } from 'node:fs/promises';
 import admin from 'firebase-admin';
 import { chromium } from 'playwright';
 
@@ -123,6 +124,13 @@ async function writeSeed() {
   await db.doc(`users/${AUTHOR}`).set({ displayName: AUTHOR_NAME, updatedAt: FV.serverTimestamp() });
   await seedComp(COMP1, COMP1_SONGS, 220);
   await seedComp(COMP2, COMP2_SONGS, 520);
+  // A real (1×1 PNG) cover on COMP1 so the zip download embeds + ships it.
+  const coverPath = `covers/${COMP1.id}.png`;
+  await bucket.file(coverPath).save(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64',
+  ), { metadata: { contentType: 'image/png' }, resumable: false });
+  uploadedPaths.push(coverPath);
+  await db.collection('compilations').doc(COMP1.id).update({ coverPath });
 }
 
 async function removeSeed() {
@@ -162,7 +170,7 @@ async function run() {
   ok(`seeded ${COMP1.title} (3 songs) + ${COMP2.title} (1 song), author ${AUTHOR_NAME}`);
 
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newContext({ viewport: { width: 1100, height: 900 } }).then((c) => c.newPage());
+  const page = await browser.newContext({ viewport: { width: 1100, height: 900 }, acceptDownloads: true }).then((c) => c.newPage());
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
 
@@ -300,6 +308,45 @@ async function run() {
     await page.waitForURL((u) => u.pathname === `/c/${COMP1.id}`, { timeout: 20000 });
     assert.equal(await page.textContent('#pb-title'), playingBefore, 'clicking the compilation link must not play the song');
     ok(`navigated to /c/${COMP1.id}, still playing "${playingBefore}"`);
+
+    step('download button → zip of re-tagged MP3s in compilation order, cover + .m3u');
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 60000 }),
+      page.click('#downloadComp'),
+    ]);
+    assert.equal(download.suggestedFilename(), 'PTEST Alpha Mix (Été 2025).zip');
+    const zipB64 = (await readFile(await download.path())).toString('base64');
+    // Inspect the zip in-page with the same CDN libs the app uses (no extra deps).
+    const zipInfo = await page.evaluate(async (b64) => {
+      const { default: JSZip } = await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm');
+      const { parseBlob } = await import('https://cdn.jsdelivr.net/npm/music-metadata@11/+esm');
+      const zip = await JSZip.loadAsync(b64, { base64: true });
+      const names = Object.keys(zip.files).sort();
+      const tags = [];
+      for (const n of names.filter((x) => x.endsWith('.mp3'))) {
+        const { common } = await parseBlob(new Blob([await zip.file(n).async('uint8array')], { type: 'audio/mpeg' }));
+        tags.push({
+          n, title: common.title, artist: common.artist, album: common.album, albumartist: common.albumartist,
+          track: common.track, year: common.year, pics: (common.picture || []).length,
+        });
+      }
+      return { names, tags, m3u: await zip.file('PTEST Alpha Mix.m3u')?.async('string') };
+    }, zipB64);
+    assert.deepEqual(zipInfo.names, [
+      '01 - Marin - PTEST Song One.mp3', '02 - Lazare - PTEST Song Two.mp3', '03 - Odette - PTEST Song Three.mp3',
+      'PTEST Alpha Mix.m3u', 'cover.png',
+    ]);
+    zipInfo.tags.forEach((t, i) => {
+      assert.equal(t.title, COMP1_SONGS[i].title);
+      assert.equal(t.artist, COMP1_SONGS[i].artist);
+      assert.equal(t.album, COMP1.title);
+      assert.equal(t.albumartist, AUTHOR_NAME);
+      assert.deepEqual(t.track, { no: i + 1, of: 3 });
+      assert.equal(t.year, 2025);
+      assert.equal(t.pics, 1, `${t.n} should embed the cover`);
+    });
+    assert.match(zipInfo.m3u, /^#EXTM3U\n#EXTINF:2,Marin - PTEST Song One\n01 - Marin - PTEST Song One\.mp3\n/);
+    ok(`zip: ${zipInfo.names.join(', ')} — tags, order, cover OK`);
 
     step('search by AUTHOR name → click → navigates to the author page');
     await search(AUTHOR_NAME, 'Auteurs', AUTHOR_NAME);
