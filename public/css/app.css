@@ -1382,6 +1382,16 @@ body.pf-open { overflow: hidden; }
 
 /* -------- responsive -------- */
 
+/* Medium screens: brand + links on one row, search on its own row below. */
+@media (max-width: 1100px) {
+  .topbar { flex-wrap: wrap; gap: 12px 24px; }
+  .brand { white-space: nowrap; }
+  .nav-links { gap: 18px; flex-wrap: wrap; justify-content: flex-end; }
+  .nav-links a { white-space: nowrap; }
+  .nav-links .who-name { display: none; }
+  .topbar-search { order: 1; flex-basis: 100%; max-width: none; margin: 0; }
+}
+
 /* Tablet / medium screens — slightly tighter padding. */
 @media (max-width: 1024px) {
   .shell { padding: 24px 24px 80px; }
