@@ -1,0 +1,13 @@
+[
+  {
+    "origin": [
+      "https://compilator.fr",
+      "https://www.compilator.fr",
+      "https://compilator-83816.web.app",
+      "https://compilator-83816.firebaseapp.com"
+    ],
+    "method": ["GET", "HEAD"],
+    "responseHeader": ["Content-Type", "Content-Length"],
+    "maxAgeSeconds": 3600
+  }
+]
