@@ -165,18 +165,25 @@ async function run() {
 
     const firstRow = page.locator('#tracks li').first();
     await firstRow.waitFor({ timeout: 20000 });
-    assert.match(await page.innerHTML('.comp-description'), DESC);
+    // The description sits under the hero as a plain-text blurb; the full rich
+    // version lives in the overlay that blurb opens.
+    assert.match(await page.textContent('.comp-blurb .blurb-text'), /Le fil rouge : la neige/);
+    await page.click('.comp-blurb');
+    await page.waitForSelector('.desc-overlay:not([hidden])', { timeout: 20000 });
+    assert.match(await page.innerHTML('.desc-sheet-body'), DESC);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.desc-overlay', { state: 'hidden', timeout: 5000 });
     const yc = await firstRow.locator('.tk-yc').textContent();
     assert.ok(yc.includes('1984') && yc.includes('FR'), `year/country next to the track: "${yc}"`);
-    ok('description + year/country shown on the compilation page');
+    ok('description blurb + overlay + year/country shown on the compilation page');
 
     // Stored markup is sanitized again on display.
     await db.collection('compilations').doc(draftId).update({
       description: '<p onclick="x()">ok<img src=x onerror="window.__xss=1"><script>window.__xss=1</script></p>',
     });
     await page.goto(`${HOSTING}/c/${draftId}`);
-    await page.waitForSelector('.comp-description', { timeout: 20000 });
-    assert.equal(await page.innerHTML('.comp-description'), '<p>ok</p>');
+    await page.waitForSelector('.comp-blurb', { timeout: 20000 });
+    assert.equal(await page.innerHTML('.desc-sheet-body'), '<p>ok</p>');
     assert.equal(await page.evaluate(() => window.__xss), undefined);
     ok('description sanitized on display');
 

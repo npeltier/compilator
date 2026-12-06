@@ -49,7 +49,7 @@ import {
   recomputeDoublons,
 } from '../upload-pipeline.js';
 import { navigate } from '../router.js';
-import { createRichTextEditor, sanitizeRichText, DESCRIPTION_MAX } from '../rich-text.js';
+import { createRichTextEditor, richTextToPlain, sanitizeRichText, DESCRIPTION_MAX } from '../rich-text.js';
 import { avatarHTML, paintAvatars } from '../avatar.js';
 
 function fmt(s) {
@@ -119,6 +119,9 @@ export async function mount(el, { params }) {
   let editCountries = [];
   const countriesReady = loadCountryOptions().then((o) => { editCountries = o; }).catch(() => {});
   let rxControls = [];
+  // Set while the description overlay is open, so a re-render or an unmount can
+  // tear down its document-level Escape listener and the body scroll lock.
+  let closeDescription = null;
 
   function recomputeTotal() {
     return songs.reduce((a, t) => a + (t.duration || 0), 0);
@@ -135,13 +138,49 @@ export async function mount(el, { params }) {
     }
   }
 
+  // The blurb under the hero is the description flattened to two clamped lines;
+  // clicking it (or its "Lire la description" tail) opens the full rich version
+  // in a modal. Closing is: the × button, the backdrop, Escape, or following a
+  // link out of the description.
+  function wireDescriptionOverlay() {
+    const btn = main.querySelector('#compDesc');
+    const overlay = main.querySelector('#descOverlay');
+    if (!btn || !overlay) return;
+    const closeBtn = overlay.querySelector('#descClose');
+
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    function open() {
+      overlay.hidden = false;
+      document.body.classList.add('desc-open');
+      document.addEventListener('keydown', onKey);
+      closeDescription = close;
+      closeBtn.focus();
+    }
+    function close() {
+      overlay.hidden = true;
+      document.body.classList.remove('desc-open');
+      document.removeEventListener('keydown', onKey);
+      closeDescription = null;
+      btn.focus();
+    }
+
+    btn.addEventListener('click', open);
+    closeBtn.addEventListener('click', close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    overlay.querySelector('.desc-sheet-body').addEventListener('click', (e) => {
+      if (e.target.closest('a')) close();
+    });
+  }
+
   function renderView() {
     mode = 'view';
     editState = null;
     rxControls.forEach((c) => c.unsub());
     rxControls = [];
+    if (closeDescription) closeDescription();
     const totalDur = recomputeTotal();
     const descriptionHTML = sanitizeRichText(comp.description);
+    const descriptionText = richTextToPlain(descriptionHTML);
     main.innerHTML = `
       <div class="detail-hero">
         <button class="comp-download icon" id="downloadComp" type="button" title="Télécharger la compilation (zip)" aria-label="Télécharger la compilation">
@@ -162,24 +201,24 @@ export async function mount(el, { params }) {
           </div>
         </div>
       </div>
+      ${descriptionHTML ? `
+        <button type="button" class="comp-blurb" id="compDesc" aria-haspopup="dialog">
+          <span class="blurb-text">${escape(descriptionText)}</span>
+          <span class="blurb-more">Lire la description</span>
+        </button>` : ''}
       <ol class="tracklist" id="tracks"></ol>
-      ${descriptionHTML ? `<div class="comp-description-wrap"><section class="comp-description rich collapsed" id="compDesc">${descriptionHTML}</section><button type="button" class="comp-description-toggle" id="compDescToggle" hidden aria-expanded="false">Lire la suite</button></div>` : ''}
+      ${descriptionHTML ? `
+        <div class="desc-overlay" id="descOverlay" hidden>
+          <div class="desc-sheet" role="dialog" aria-modal="true" aria-labelledby="descSheetTitle">
+            <div class="desc-sheet-head">
+              <h2 id="descSheetTitle">${escape(liveCompTitle)}</h2>
+              <button type="button" class="desc-close" id="descClose" aria-label="Fermer">×</button>
+            </div>
+            <div class="desc-sheet-body rich">${descriptionHTML}</div>
+          </div>
+        </div>` : ''}
     `;
-    const descEl = main.querySelector('#compDesc');
-    if (descEl) {
-      const toggle = main.querySelector('#compDescToggle');
-      // Hidden (phones) → can't measure; keep it collapsible for a later resize.
-      if (!descEl.offsetParent || descEl.scrollHeight > descEl.clientHeight + 1) {
-        toggle.hidden = false;
-        toggle.addEventListener('click', () => {
-          const expanded = descEl.classList.toggle('collapsed') === false;
-          toggle.textContent = expanded ? 'Réduire' : 'Lire la suite';
-          toggle.setAttribute('aria-expanded', String(expanded));
-        });
-      } else {
-        descEl.classList.remove('collapsed');
-      }
-    }
+    wireDescriptionOverlay();
     paintHeroCover();
     paintAvatars(main);
 
@@ -267,6 +306,7 @@ export async function mount(el, { params }) {
 
   function renderEdit() {
     mode = 'edit';
+    if (closeDescription) closeDescription();
     const isAdmin = isAdminSync(user.email);
     // Snapshot current state — Cancel restores it.
     editState = {
@@ -926,5 +966,9 @@ export async function mount(el, { params }) {
 
   renderView();
   const unsubCompLike = onCompLikeChange((compId) => { if (compId === id) renderCompLike(); });
-  return () => { rxControls.forEach((c) => c.unsub()); unsubCompLike(); };
+  return () => {
+    rxControls.forEach((c) => c.unsub());
+    unsubCompLike();
+    if (closeDescription) closeDescription();
+  };
 }

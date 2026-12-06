@@ -31,6 +31,17 @@ export function sanitizeRichText(html) {
   return probe.textContent.trim() ? clean.trim() : '';
 }
 
+/**
+ * Flatten already-sanitized description HTML to a single line of plain text,
+ * for the clamped blurb under the compilation hero. Block tags become spaces
+ * so "…fin.</p><p>Suite…" doesn't read as "fin.Suite".
+ */
+export function richTextToPlain(html) {
+  const probe = document.createElement('div');
+  probe.innerHTML = String(html || '').replace(/<(br|\/p|\/li|\/h3|\/blockquote)\b[^>]*>/gi, ' $& ');
+  return (probe.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
 const TOOLS = [
   { cmd: 'bold', label: '<b>B</b>', title: 'Gras' },
   { cmd: 'italic', label: '<i>I</i>', title: 'Italique' },

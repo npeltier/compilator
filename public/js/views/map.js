@@ -30,10 +30,18 @@ function escape(s) {
   }[c]));
 }
 
-// Sequential single-hue ramp (dark→bright orange): more songs = more intense.
-// No-data countries get a recessive neutral so "no data" reads apart from "few".
-const RAMP = ['#3d241c', '#7a3420', '#b34526', '#e6562e', '#f5936a'];
-const NO_DATA = '#241f1a';
+// Sequential single-hue ramp: more songs = more intense. No-data countries get
+// a recessive neutral so "no data" reads apart from "few". The five stops and
+// the neutral are theme tokens (--map-ramp-1..5, --map-nodata in app.css), read
+// at paint time so the ramp flips direction with the light/dark canvas.
+const RAMP_STEPS = 5;
+function ramp() {
+  const css = getComputedStyle(document.documentElement);
+  return Array.from({ length: RAMP_STEPS }, (_, i) => css.getPropertyValue(`--map-ramp-${i + 1}`).trim());
+}
+function noDataColor() {
+  return getComputedStyle(document.documentElement).getPropertyValue('--map-nodata').trim();
+}
 const W = 960;
 const H = 500;
 
@@ -62,7 +70,7 @@ function makeScale(byCountry) {
     if (!c) return 0;
     let s = 1;
     for (const t of th) if (c > t) s += 1;
-    return Math.min(RAMP.length, s);
+    return Math.min(RAMP_STEPS, s);
   };
   return { step, thresholds: th };
 }
@@ -146,10 +154,12 @@ export async function mount(el, { query }) {
     current = { byCountry, unknown, total, scale };
 
     // Paint countries.
+    const colors = ramp();
+    const blank = noDataColor();
     const paths = geo.world.features.map((f) => {
       const a2 = geo.numToA2[f.id];
       const data = a2 ? byCountry.get(a2) : null;
-      const fill = data ? RAMP[scale.step(data.count) - 1] : NO_DATA;
+      const fill = data ? colors[scale.step(data.count) - 1] : blank;
       const name = f.properties?.name || a2 || '';
       return `<path d="${pathGen(f)}" fill="${fill}" data-num="${f.id}" data-name="${escape(name)}" data-count="${data?.count || 0}"></path>`;
     }).join('');
@@ -179,8 +189,9 @@ export async function mount(el, { query }) {
       lo = hi + 1;
     }
     items.push(`${lo}+`);
+    const colors = ramp();
     legendEl.innerHTML = `<span class="map-legend-label">Morceaux</span>`
-      + items.map((label, i) => `<span class="map-legend-item"><span class="sw" style="background:${RAMP[Math.min(i, RAMP.length - 1)]}"></span>${label}</span>`).join('');
+      + items.map((label, i) => `<span class="map-legend-item"><span class="sw" style="background:${colors[Math.min(i, colors.length - 1)]}"></span>${label}</span>`).join('');
   }
 
   let openCode = null;
@@ -290,6 +301,10 @@ export async function mount(el, { query }) {
     if (current.byCountry.has(code)) openCountry(code);
   }
 
+  // The fills are baked into the SVG, so a theme switch needs a repaint.
+  const onTheme = () => recompute();
+  window.addEventListener('theme-changed', onTheme);
+
   // Cleanup: drop the tooltip when navigating away.
-  return () => { tip.remove(); };
+  return () => { tip.remove(); window.removeEventListener('theme-changed', onTheme); };
 }
