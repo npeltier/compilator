@@ -758,6 +758,7 @@ h3 { font-size: 24px; letter-spacing: 0.04em; }
   transition: transform 120ms ease, box-shadow 120ms ease;
   max-width: 850px;
   margin: auto;
+  opacity: 0.92;
 }
 .player-bar[hidden],
 .player-full[hidden] { display: none; }
