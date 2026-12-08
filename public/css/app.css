@@ -744,7 +744,7 @@ h3 { font-size: 24px; letter-spacing: 0.04em; }
 .player-bar {
   position: fixed;
   left: 16px; right: 16px; bottom: 16px;
-  background: var(--bg-elev-2);
+  background: color-mix(in srgb, var(--bg-elev-2) 72%, transparent);
   border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: var(--shadow-pop);
@@ -759,7 +759,7 @@ h3 { font-size: 24px; letter-spacing: 0.04em; }
   max-width: 850px;
   margin: auto;
   opacity: 0.82;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
 }
 .player-bar[hidden],
 .player-full[hidden] { display: none; }
