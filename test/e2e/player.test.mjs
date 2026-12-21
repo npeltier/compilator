@@ -176,6 +176,7 @@ async function run() {
 
   // Search helpers.
   const search = async (query, group, title) => {
+    if (!(await page.isVisible('#searchInput'))) await page.click('#searchToggle');
     await page.fill('#searchInput', query);
     await page.waitForFunction(([g, t]) => window.__searchHas(g, t), [group, title], { timeout: 20000 });
   };
@@ -197,10 +198,11 @@ async function run() {
     await page.fill('#password', PASSWORD);
     await page.click('button[type=submit]');
     await page.waitForURL((u) => !u.pathname.includes('login'), { timeout: 20000 });
-    // #searchInput is static in index.html, so it exists before app.js finishes
-    // booting and wiring initSearch(). Wait for the home view to mount (#shuffleRow
-    // renders only after boot) so search listeners are attached before we type.
-    await page.waitForSelector('#searchInput', { timeout: 20000 });
+    // The search box is static in index.html (hidden behind #searchToggle), so it
+    // exists before app.js finishes booting and wiring initSearch(). Wait for the
+    // home view to mount (#shuffleRow renders only after boot) so search
+    // listeners are attached before we type.
+    await page.waitForSelector('#searchToggle', { timeout: 20000 });
     await page.waitForSelector('#shuffleRow', { timeout: 20000 });
     await page.addScriptTag({ content: PAGE_HELPERS });
     assert.equal(await page.$eval('.player-bar', (e) => e.hidden), true, 'player should be hidden before a track is selected');

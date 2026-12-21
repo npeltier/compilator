@@ -18,9 +18,10 @@
 <body>
   <nav class="topbar">
     <a class="brand" href="/"><img class="brand-icon" src="/img/cassette.svg" alt="" width="36" height="36">Compilator</a>
-    <div class="topbar-search">
+    <div class="topbar-search" id="topbarSearch" hidden>
       <input id="searchInput" type="search" autocomplete="off" spellcheck="false"
              placeholder="Rechercher un morceau, un auteur, une compil…" aria-label="Rechercher">
+      <button class="icon-btn icon-btn--sm search-close" id="searchClose" type="button" aria-label="Fermer la recherche" title="Fermer"></button>
       <div id="searchResults" class="search-results" hidden></div>
     </div>
     <div class="nav-links">
@@ -29,6 +30,7 @@
       <a href="/migrate" data-admin-only>Import</a>
       <a href="/users" data-admin-only>Membres</a>
       <a href="/validate" data-admin-only>À valider</a>
+      <button class="icon-btn search-toggle" id="searchToggle" type="button" aria-label="Rechercher" title="Rechercher (/)" aria-expanded="false" aria-controls="topbarSearch"></button>
       <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"></button>
       <span class="who-wrap" id="whoWrap">
         <button class="who" id="who" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Profil"></button>

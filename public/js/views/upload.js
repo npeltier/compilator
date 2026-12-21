@@ -24,6 +24,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  Timestamp,
   updateDoc,
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js';
@@ -442,6 +443,9 @@ export async function mount(el) {
         title, description, status: finalStatus,
         trackCount: survivors.length, totalDuration: total,
         updatedAt: serverTimestamp(),
+        // Published compilations are redirected away from /upload, so this
+        // only ever stamps the first publication.
+        ...(publish ? { publishedAt: serverTimestamp() } : {}),
       });
       await batch.commit();
       // What's stored is now the baseline for the next save.
@@ -486,6 +490,7 @@ export async function mount(el) {
       upsertCompilationLocal(compId, {
         title, description, status: finalStatus, coverPath,
         trackCount: survivors.length, totalDuration: total,
+        ...(publish ? { publishedAt: Timestamp.now() } : {}),
       });
       // Drop the deleted rows from the working list now they're gone server-side.
       for (let i = items.length - 1; i >= 0; i--) if (items[i].removed) items.splice(i, 1);

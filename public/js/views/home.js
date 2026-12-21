@@ -42,6 +42,14 @@ const coverObserver = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: '200px' });
 
+// The "Publiée. Bravo." banner only lingers for a day after publication.
+const PUBLISHED_BANNER_MS = 24 * 60 * 60 * 1000;
+// Compilations published before `publishedAt` existed fall back to their last
+// update; with no timestamp at all (fresh local cache) the banner still shows.
+function publishedMs(comp) {
+  return (comp.publishedAt ?? comp.updatedAt)?.toMillis?.() ?? Date.now();
+}
+
 export async function mount(el, { query }) {
   const filterAuthor = query.author || null;
   el.innerHTML = `
@@ -62,7 +70,7 @@ export async function mount(el, { query }) {
           <span class="emoji-filter-label">Mes tags&nbsp;:</span>
           <div class="emoji-filter-chips" id="emojiFilterChips"></div>
         </div>
-      `)}
+      `, { favoritesHTML: '<div class="fav-row" id="favRow"></div>' })}
       <div id="empty" class="notice" hidden>Aucune compilation pour l'instant. <a href="/upload">Crée la première</a>.</div>
       <div id="years"></div>
     </div>
@@ -111,7 +119,7 @@ export async function mount(el, { query }) {
         <a class="cta" href="/upload">Reprendre</a>
       </section>
     `;
-  } else {
+  } else if (Date.now() - publishedMs(mine) < PUBLISHED_BANNER_MS) {
     banner.innerHTML = `
       <section class="next-banner done">
         <div class="text">
@@ -124,11 +132,14 @@ export async function mount(el, { query }) {
     `;
   }
 
-  // ---- Shuffle row ----
+  // ---- Shuffle row + "Favoris" panel ----
+  // "Tout en aléatoire" stays in plain sight; the personal playlists (liked
+  // compilations, saved filters) live in the Favoris panel of the filter bar.
   const shuffleRow = el.querySelector('#shuffleRow');
+  const favRow = el.querySelector('#favRow');
   const buttons = [
-    { id: 'sh-all', label: '🔀 Tout en aléatoire', show: comps.length > 0, fn: async () => playQueue(await queueAllSongs(), { sourceLabel: 'Tout en aléatoire' }) },
-    { id: 'sh-liked-comps', label: '❤️ Mes compilations aimées', show: likedCompCount() > 0, fn: async () => playQueue(await queueCompilations(likedCompilationIds()), { sourceLabel: 'Mes compilations aimées' }) },
+    { id: 'sh-all', label: `${icon('shuffle')} Tout en aléatoire`, show: comps.length > 0, row: shuffleRow, fn: async () => playQueue(await queueAllSongs(), { sourceLabel: 'Tout en aléatoire' }) },
+    { id: 'sh-liked-comps', label: '❤️ Mes compilations aimées', show: likedCompCount() > 0, row: favRow, fn: async () => playQueue(await queueCompilations(likedCompilationIds()), { sourceLabel: 'Mes compilations aimées' }) },
   ];
   for (const b of buttons) {
     if (!b.show) continue;
@@ -137,14 +148,25 @@ export async function mount(el, { query }) {
     btn.className = 'shuffle-btn';
     btn.innerHTML = b.label;
     btn.addEventListener('click', b.fn);
-    shuffleRow.appendChild(btn);
+    b.row.appendChild(btn);
   }
 
-  // Saved-filter shuffle buttons (one per preset), rendered after the static
-  // buttons and kept in sync as presets are added/removed.
+  // Saved-filter shuffle buttons (one per preset), kept in sync as presets
+  // are added/removed.
   const savedFiltersEl = document.createElement('span');
   savedFiltersEl.className = 'saved-filters';
-  shuffleRow.appendChild(savedFiltersEl);
+  favRow.appendChild(savedFiltersEl);
+
+  // The Favoris toggle shows how many playlists it holds and hides when empty.
+  function updateFavToggle() {
+    const n = (favRow.querySelector('#sh-liked-comps') ? 1 : 0) + savedFilters().length;
+    const toggle = el.querySelector('#favToggle');
+    el.querySelector('#favCount').textContent = n ? `· ${n}` : '';
+    if (!n && toggle.getAttribute('aria-expanded') === 'true') {
+      el.querySelector('#filterBar').dispatchEvent(new Event('filterbar:close'));
+    }
+    toggle.hidden = !n;
+  }
 
   // ---- Unified include / exclude filter (authors × seasons × years × emojis) ----
   // Every dimension carries an `inc` set and an `exc` set; a chip cycles
@@ -470,7 +492,7 @@ export async function mount(el, { query }) {
         suffix = ` · ${n} morceau${n > 1 ? 'x' : ''}`;
       }
     }
-    selectionBtn.innerHTML = `🔀 Lire la sélection${suffix}`;
+    selectionBtn.innerHTML = `${icon('shuffle')} Lire la sélection${suffix}`;
   }
 
   // Rehydrate a saved preset's arrays into the live inc/exc Sets (years back to
@@ -495,7 +517,7 @@ export async function mount(el, { query }) {
       const play = document.createElement('button');
       play.type = 'button';
       play.className = 'shuffle-btn sf-play';
-      play.innerHTML = `🔀 ${escape(f.name || 'Filtre')}`;
+      play.innerHTML = `${icon('shuffle')} ${escape(f.name || 'Filtre')}`;
       play.title = 'Jouer ce filtre';
       play.addEventListener('click', async () => {
         play.disabled = true;
@@ -517,6 +539,7 @@ export async function mount(el, { query }) {
       wrap.appendChild(del);
       savedFiltersEl.appendChild(wrap);
     }
+    updateFavToggle();
   }
 
   function apply() {
@@ -560,7 +583,7 @@ export async function mount(el, { query }) {
             <h2>${labelTxt}</h2>
             <span class="count">${list.length} compilation${list.length > 1 ? 's' : ''}</span>
             ${seasonKey === 'ete' || seasonKey === 'noel'
-              ? `<button class="season-shuffle" title="Aléatoire ${labelTxt}" data-season="${seasonKey}" data-year="${y}">🔀</button>`
+              ? `<button class="season-shuffle" title="Aléatoire ${labelTxt}" aria-label="Aléatoire ${labelTxt}" data-season="${seasonKey}" data-year="${y}">${icon('shuffle')}</button>`
               : ''}
           </header>
           <div class="cover-grid"></div>

@@ -23,6 +23,7 @@ import {
 } from '../catalog.js';
 import { playQueue } from '../player.js';
 import { filterBarHTML, wireFilterBar } from '../filter-bar.js';
+import { icon } from '../icons.js';
 
 function escape(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -206,7 +207,7 @@ export async function mount(el, { query }) {
     panelEl.innerHTML = `
       <div class="map-panel-head">
         <h2>${escape(name)} <span class="map-count">${data.count}</span></h2>
-        <button class="btn-accent" id="mapShuffle">🔀 Écouter (${data.count})</button>
+        <button class="btn-accent" id="mapShuffle">${icon('shuffle')} Écouter (${data.count})</button>
       </div>
       <div class="map-panel-cols">
         <div class="map-authors">

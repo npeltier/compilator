@@ -11,7 +11,7 @@ Everything lives in `public/css/app.css` (tokens + components) and
    rendered as colour emoji by iOS and their size depends on the font. Use
    `icon(name)` from `icons.js` instead.
 2. **Emoji are content, not UI.** Reactions (❤️ 😂 🔥…) and the few remaining
-   decorative emoji (🔀 🗑 🖼 🔊 📺…) are deliberate; don't use emoji for new controls.
+   decorative emoji (🗑 🖼 🔊 📺…) are deliberate; don't use emoji for new controls.
 3. **44px touch target.** Every tappable control is at least `--tap` (44px) on
    touch screens. Small visual sizes are fine: `.icon-btn` / `.play-btn` extend
    their hit area with an invisible `::after` on `(pointer: coarse)`.
@@ -47,7 +47,7 @@ seasonIcon(comp.season);              // snowflake for 'noel', sun otherwise
 
 - **Outline** (stroke, `currentColor`): `chevron-down` `chevron-left`
   `chevron-right` `close` `check` `search` `sun` `moon` `snowflake` `external`
-  `music` `quote` `eraser`.
+  `music` `quote` `eraser` `shuffle` `star` `sliders`.
 - **Solid** (`.ico--solid`): transport `play` `pause` `next` `prev`, and `grip`.
   Transport icons are solid on purpose — media-control convention.
 - Icons are `1em` by default and inherit `color`; size them with `font-size`
@@ -84,6 +84,17 @@ nudged right. Player state is exposed as `data-state="playing|paused"` on
 ```html
 <button class="play-btn play-btn--sm" aria-label="Lecture">${icon('play')}</button>
 ```
+
+### Filter bar (`filter-bar.js`)
+Sticky row of pill toggles (`.filter-toggle`) above the home/author/map grids:
+**Filtres** (`sliders`) and, on home, **Favoris** (`star`) holding the personal
+playlists (liked compilations, saved filters). One panel open at a time; the
+Favoris toggle shows a count and hides when empty.
+
+### Search
+Hidden behind the magnifier (`#searchToggle`) in the top bar; opens as an
+overlay over the nav (full width on phones). `/` opens it, Escape or a click
+outside closes it.
 
 ### Notes
 - `.icon-btn` / `.play-btn` / `.btn*` are `inline-flex`, which would override the

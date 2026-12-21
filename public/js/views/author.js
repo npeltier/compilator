@@ -231,8 +231,8 @@ export async function mount(el, { params }) {
       : null;
     const scopeLabel = scope ? `${seasonLabel[scope.season] || ''} ${scope.year || ''}`.trim() : '';
     btn.innerHTML = scope
-      ? `🔀 ${escape(scopeLabel)} en aléatoire`
-      : `🔀 Tout en aléatoire`;
+      ? `${icon('shuffle')} ${escape(scopeLabel)} en aléatoire`
+      : `${icon('shuffle')} Tout en aléatoire`;
     btn.addEventListener('click', async () => {
       // Reuse queueAuthor when no filter; otherwise build from our filtered list
       // (already shuffled-randomly via shuffleArr below).

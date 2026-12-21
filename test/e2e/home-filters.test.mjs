@@ -238,8 +238,10 @@ async function run() {
     await page.waitForSelector('.player-full', { state: 'hidden', timeout: 20000 });
     ok(`playing "${player.title}" — source "${player.source}"`);
 
-    step('save the filter → persists to Firestore and appears in the shuffle row');
+    step('save the filter → persists to Firestore and appears in the Favoris panel');
     await page.click('#sh-save');
+    await page.waitForSelector('#favToggle:not([hidden])', { timeout: 5000 });
+    await page.click('#favToggle');
     await page.waitForSelector('.saved-filter .sf-play', { timeout: 5000 });
     const sfLabel = await page.$eval('.saved-filter .sf-play', (b) => b.textContent.trim());
     assert.ok(sfLabel.includes('Alpha') && sfLabel.includes('Beta'), `saved button label, got "${sfLabel}"`);

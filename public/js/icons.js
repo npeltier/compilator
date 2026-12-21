@@ -5,7 +5,7 @@
 //
 // Style: 2px rounded outline. Transport symbols (play, pause, prev, next) and
 // the grip dots are solid shapes, as is conventional for media controls.
-// Expressive emoji (reactions, 🔀, ❤️…) are content and stay as emoji.
+// Expressive emoji (reactions, ❤️…) are content and stay as emoji.
 //
 // Usage: `${icon('play')}` inside a template, sized by CSS (`.ico`, 1.25em by
 // default, or by the enclosing `.icon-btn` / `.play-btn`). Icons are
@@ -26,6 +26,9 @@ const OUTLINE = {
   music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   quote: '<path d="M10 7H6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3v1a3 3 0 0 1-3 3M19 7h-4a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3v1a3 3 0 0 1-3 3"/>',
   eraser: '<path d="m7 21-3.3-3.3a1.5 1.5 0 0 1 0-2.1L14.6 4.7a1.5 1.5 0 0 1 2.1 0l3.6 3.6a1.5 1.5 0 0 1 0 2.1L11 21zM21 21H7M9 10.3l5.7 5.7"/>',
+  shuffle: '<path d="M3 7h3.5c1.6 0 3 .8 3.9 2.1l3.2 5.8c.9 1.3 2.3 2.1 3.9 2.1H21M3 17h3.5c1.6 0 3-.8 3.9-2.1M13.6 9.1c.9-1.3 2.3-2.1 3.9-2.1H21M18 4l3 3-3 3M18 14l3 3-3 3"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
 };
 
 const SOLID = {

@@ -36,7 +36,12 @@ const MAX_PER_GROUP = 6;
 export function initSearch() {
   const input = document.getElementById('searchInput');
   const panel = document.getElementById('searchResults');
-  if (!input || !panel) return;
+  const box = document.getElementById('topbarSearch');
+  const toggle = document.getElementById('searchToggle');
+  const closeBtn = document.getElementById('searchClose');
+  if (!input || !panel || !box || !toggle) return;
+  toggle.innerHTML = icon('search');
+  if (closeBtn) closeBtn.innerHTML = icon('close');
 
   let songsReady = false;
   // Songs are warmed in the background at boot; make sure they're in before we
@@ -51,8 +56,22 @@ export function initSearch() {
 
   function close() { panel.hidden = true; panel.innerHTML = ''; }
 
-  function pickCompilation(id) { close(); input.value = ''; input.blur(); navigate(`/c/${id}`); }
-  function pickAuthor(email) { close(); input.value = ''; input.blur(); navigate(`/author/${authorSlug(email)}`); }
+  // The search box hides behind the magnifier in the top bar until asked for.
+  function openBox() {
+    box.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    input.focus();
+  }
+  function collapse() {
+    close();
+    input.value = '';
+    input.blur();
+    box.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+  }
+
+  function pickCompilation(id) { collapse(); navigate(`/c/${id}`); }
+  function pickAuthor(email) { collapse(); navigate(`/author/${authorSlug(email)}`); }
   function pickSong(songId) {
     const t = trackFromSongId(songId);
     if (!t) return;
@@ -62,7 +81,7 @@ export function initSearch() {
       .map((s) => trackFromSongId(s.id))
       .filter(Boolean);
     const startIndex = Math.max(0, queue.findIndex((x) => x.songId === songId));
-    close(); input.value = ''; input.blur();
+    collapse();
     playQueue(queue, { startIndex, sourceLabel: t.compilationTitle });
   }
 
@@ -178,11 +197,22 @@ export function initSearch() {
   input.addEventListener('focus', render);
   input.addEventListener('input', render);
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { input.value = ''; close(); input.blur(); }
+    if (e.key === 'Escape') { collapse(); toggle.focus(); }
   });
+  toggle.addEventListener('click', () => (box.hidden ? openBox() : collapse()));
+  closeBtn?.addEventListener('click', collapse);
 
   // Dismiss when clicking anywhere outside the search box.
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.topbar-search')) close();
+    if (box.hidden || e.target.closest('.topbar-search, #searchToggle')) return;
+    collapse();
+  });
+
+  // "/" opens the search from anywhere, unless the user is typing.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.isContentEditable || e.target.closest?.('input, textarea, select')) return;
+    e.preventDefault();
+    openBox();
   });
 }
