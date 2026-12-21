@@ -1,6 +1,7 @@
 // Home view: next-slot banner, author chips, cover grid grouped by year+season,
 // plus the cross-compilation shuffle buttons and the emoji tag filter.
 
+import { icon, seasonIcon } from '../icons.js';
 import { auth } from '../firebase-init.js';
 import { nextCompilationSlot, slotLabel, deadlineLabel } from '../slot.js';
 import { visibleCompilations, displayNameFor, authorSlug } from '../catalog.js';
@@ -88,7 +89,7 @@ export async function mount(el, { query }) {
       <section class="next-banner todo${late ? ' late' : ''}">
         <div class="text">
           <p class="eyebrow">${late ? 'Rattrapage' : 'Prochaine compil'}</p>
-          <div class="head">${slotTxt}</div>
+          <div class="head">${seasonIcon(slot.season)}${slotTxt}</div>
           <div class="sub">${sub}</div>
         </div>
         <a class="cta" href="/upload">Commencer</a>
@@ -509,7 +510,7 @@ export async function mount(el, { query }) {
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'sf-del';
-      del.innerHTML = '×';
+      del.innerHTML = icon('close');
       del.title = 'Supprimer ce filtre';
       del.addEventListener('click', (e) => { e.stopPropagation(); deleteSavedFilter(f.id); });
       wrap.appendChild(play);

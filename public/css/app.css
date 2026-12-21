@@ -30,8 +30,38 @@
   --on-accent: var(--ink);
   --winter: #6fb0d6;
   --summer: #f0b656;
-  --radius: 4px;
-  --radius-lg: 8px;
+  /* ---- design-system scales (see docs/design-system.md) ---- */
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --fs-xs: 11px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+  /* Controls: icon buttons, play buttons, and the minimum touch target (Apple
+     HIG: 44pt). Smaller visuals keep a 44px hit area on touch screens. */
+  --tap: 44px;
+  --ctl-sm: 32px;
+  --ctl: 40px;
+  --ctl-lg: 48px;
+  --ctl-xl: 56px;
+  --play-sm: 36px;
+  --play: 44px;
+  --play-lg: 72px;
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --hover-tint: color-mix(in srgb, var(--ink) 8%, transparent);
+  --press-tint: color-mix(in srgb, var(--ink) 14%, transparent);
+  --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
   --shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.6);
   --shadow-pop: 0 10px 34px rgba(0, 0, 0, 0.55);
   --shadow-pop-hover: 0 16px 42px rgba(0, 0, 0, 0.6);
@@ -94,6 +124,7 @@ html, body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a {
@@ -118,6 +149,15 @@ button, .btn {
 button:hover, .btn:hover { background: var(--accent-soft); }
 button:active, .btn:active { transform: translateY(1px); }
 button:disabled, .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, .btn:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Labelled buttons line their icon up with the text and share one height. */
+.btn, .btn-ghost, .btn-accent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--ctl);
+}
 .btn-ghost {
   background: transparent;
   color: var(--ink-dim);
@@ -127,8 +167,127 @@ button:disabled, .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-accent { background: var(--accent); color: var(--on-accent); }
 .btn-accent:hover { background: var(--accent-soft); color: var(--bg); }
 /* Liked-compilation toggle in the detail hero: tinted while active. */
-.btn-ghost.active { color: var(--accent); border-color: var(--accent); background: rgba(255, 90, 75, 0.08); }
+.btn-ghost.active { color: var(--accent); border-color: var(--accent); background: var(--accent-tint); }
 .btn-ghost.active:hover { color: var(--accent); border-color: var(--accent); }
+
+/* The display values above and below would otherwise override [hidden]. */
+.btn[hidden], .btn-ghost[hidden], .btn-accent[hidden], .icon-btn[hidden], .play-btn[hidden] { display: none; }
+
+/* -------- icons -------- */
+/* Inline SVGs from js/icons.js. Sized in em so an icon inside text matches it;
+   icon/play buttons override the size. */
+.ico {
+  width: 1.25em;
+  height: 1.25em;
+  flex-shrink: 0;
+  vertical-align: -0.25em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ico--solid { fill: currentColor; stroke: none; }
+.season-ico { width: 0.8em; height: 0.8em; vertical-align: -0.05em; margin-right: 0.15em; }
+.season-ico--winter { color: var(--winter); }
+.season-ico--summer { color: var(--summer); }
+/* Eyebrows are tiny letter-spaced caps: give the glyph more room. */
+.eyebrow .season-ico { width: 1.2em; height: 1.2em; vertical-align: -0.25em; margin-right: 0.5em; }
+
+/* -------- icon button -------- */
+/* Round, icon-only control. Quiet by default (no fill); hover/press tint the
+   disc. Sizes: --sm 32 · default 40 · --lg 48 · --xl 56. On touch screens the
+   hit area never drops below --tap even when the disc is drawn smaller. */
+.icon-btn {
+  --size: var(--ctl);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: calc(var(--size) * 0.5); /* sizes the icon (1.25em → ~60% of the disc) and any emoji */
+  line-height: 1;
+  letter-spacing: 0;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) var(--ease);
+}
+.icon-btn .ico { width: 1.2em; height: 1.2em; vertical-align: 0; }
+.icon-btn:hover { background: var(--hover-tint); color: var(--ink); }
+.icon-btn:active { background: var(--press-tint); transform: scale(0.92); }
+.icon-btn--sm { --size: var(--ctl-sm); }
+.icon-btn--lg { --size: var(--ctl-lg); }
+.icon-btn--xl { --size: var(--ctl-xl); }
+/* Strong: full-ink glyph (transport controls). Soft: translucent disc, for
+   controls floating over artwork or a busy background. */
+.icon-btn--strong { color: var(--ink); }
+.icon-btn--soft { background: var(--hover-tint); color: var(--ink); }
+.icon-btn--soft:hover { background: var(--press-tint); }
+.icon-btn--danger:hover { color: var(--accent); background: var(--accent-tint); }
+.icon-btn[aria-pressed="true"], .icon-btn.active { color: var(--accent); }
+@media (pointer: coarse) {
+  .icon-btn::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((var(--size) - var(--tap)) / 2));
+  }
+}
+
+/* -------- play button -------- */
+/* The app's signature control: a filled accent disc. Used wherever music
+   starts — player bar, full-screen player, "play from here" in lists. Sizes:
+   --sm 36 · default 44 · --lg 72. The play triangle is nudged right so it
+   looks centred (its visual mass sits left of its box). */
+.play-btn {
+  --size: var(--play);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: calc(var(--size) * 0.36);
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--accent) 60%, transparent);
+  transition: transform var(--dur-fast) var(--ease), filter var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.play-btn .ico { width: 1.25em; height: 1.25em; vertical-align: 0; }
+.play-btn .ico-play { transform: translateX(6%); }
+.play-btn:hover { background: var(--accent); color: var(--on-accent); filter: brightness(1.08); transform: scale(1.04); }
+.play-btn:active { transform: scale(0.94); filter: brightness(0.95); }
+.play-btn--sm { --size: var(--play-sm); box-shadow: none; }
+.play-btn--lg { --size: var(--play-lg); }
+@media (pointer: coarse) {
+  .play-btn::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((var(--size) - var(--tap)) / 2));
+  }
+}
+
+/* CSS-only icons for decorations drawn in ::before (no markup to hold an SVG).
+   Same paths as js/icons.js, used as a mask over currentColor:
+   `background: currentColor; mask: var(--mask-check) center / contain no-repeat`. */
+:root {
+  --mask-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --mask-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --mask-sun: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4'/%3E%3C/svg%3E");
+  --mask-snowflake: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25l-16.4 9.5M9.5 4 12 6.5 14.5 4M9.5 20l2.5-2.5 2.5 2.5'/%3E%3C/svg%3E");
+}
+
 
 input, select, textarea {
   font: inherit;
@@ -291,19 +450,20 @@ label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink-dim);
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
-  transition: color 120ms ease, border-color 120ms ease;
+  transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease, background var(--dur-fast) ease;
 }
-.theme-toggle:hover { background: transparent; color: var(--accent); border-color: var(--accent); }
+.theme-toggle .ico { width: 18px; height: 18px; vertical-align: 0; }
+.theme-toggle:hover { background: var(--hover-tint); color: var(--ink); border-color: var(--ink-dim); }
 .theme-toggle--float { position: fixed; top: 16px; right: 16px; z-index: 10; }
 
 /* -------- notifications (nav badge + dropdown + toast) -------- */
@@ -501,7 +661,16 @@ h3 { font-size: 24px; letter-spacing: 0.04em; }
   padding: 16px 22px;
 }
 .next-banner.done .head { font-size: 20px; color: var(--ink-dim); }
-.next-banner.done .head::before { content: '✓ '; color: var(--summer); }
+.next-banner.done .head::before {
+  content: '';
+  display: inline-block;
+  width: 0.8em; height: 0.8em;
+  margin-right: 0.3em;
+  vertical-align: -0.05em;
+  background: var(--summer);
+  -webkit-mask: var(--mask-check) center / contain no-repeat;
+          mask: var(--mask-check) center / contain no-repeat;
+}
 .next-banner.done .sub { font-size: 13px; }
 .next-banner.done a.cta {
   background: transparent;
@@ -531,9 +700,21 @@ h3 { font-size: 24px; letter-spacing: 0.04em; }
   align-self: end;
 }
 .season-inline-label.winter { color: var(--winter); }
-.season-inline-label.winter::before { content: '❄ '; }
+.season-inline-label.winter::before { --mask: var(--mask-snowflake); }
 .season-inline-label.summer { color: var(--summer); }
-.season-inline-label.summer::before { content: '☀ '; }
+.season-inline-label.summer::before { --mask: var(--mask-sun); }
+/* Season marker drawn as a masked SVG (see .mask-ico) in the season colour. */
+.season-inline-label.winter::before, .season-inline-label.summer::before,
+.season-block.winter h2::before, .season-block.summer h2::before {
+  content: '';
+  display: inline-block;
+  width: 0.75em; height: 0.75em;
+  margin-right: 0.25em;
+  vertical-align: -0.02em;
+  background: currentColor;
+  -webkit-mask: var(--mask) center / contain no-repeat;
+          mask: var(--mask) center / contain no-repeat;
+}
 
 .season-block { margin-bottom: 64px; }
 .season-block header {
@@ -546,8 +727,8 @@ h3 { font-size: 24px; letter-spacing: 0.04em; }
 }
 .season-block h2 { margin: 0; }
 .season-block .count { color: var(--ink-faint); font-size: 13px; }
-.season-block.winter h2::before { content: '❄ '; color: var(--winter); }
-.season-block.summer h2::before { content: '☀ '; color: var(--summer); }
+.season-block.winter h2::before { --mask: var(--mask-snowflake); color: var(--winter); }
+.season-block.summer h2::before { --mask: var(--mask-sun); color: var(--summer); }
 
 .cover-grid {
   display: grid;
@@ -731,6 +912,8 @@ h3 { font-size: 24px; letter-spacing: 0.04em; }
 .tracklist .tk-info { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 5px; font-size: 12px; color: var(--ink-faint); }
 .tracklist .tk-facts { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 .tracklist .tk-discogs { color: var(--ink-dim); text-decoration: none; border-bottom: 1px solid transparent; }
+/* "Open externally" arrow trailing a link label. */
+.tk-discogs .ico-external, .pfd-rows a .ico-external { width: 0.9em; height: 0.9em; vertical-align: -0.1em; }
 .tracklist .tk-discogs:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .tracklist .tk-bio-toggle { background: none; border: none; padding: 0; font: inherit; color: var(--ink-faint); cursor: pointer; text-decoration: underline dotted; }
 .tracklist .tk-bio-toggle:hover, .tracklist .tk-bio-toggle[aria-expanded="true"] { color: var(--accent); }
@@ -787,17 +970,7 @@ body.has-player { padding-bottom: 108px; }
 .player-bar .now .t { font-family: var(--display); font-size: 18px; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 120ms ease; }
 .player-bar .now .a { color: var(--ink-dim); font-size: 12px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player-bar input[type=range] { accent-color: var(--accent); }
-.player-bar .pb-right { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
-.player-bar button.icon {
-  background: transparent;
-  color: var(--ink);
-  padding: 6px 10px;
-  font-size: 18px;
-}
-.player-bar button.icon:hover { color: var(--accent); background: transparent; }
-/* Big, prominent play/pause — the bar's primary action. */
-.player-bar .pb-bigplay { font-size: 30px; padding: 4px 10px; line-height: 1; }
-.player-bar .pb-next { font-size: 22px; padding: 6px 8px; line-height: 1; }
+.player-bar .pb-right { display: flex; align-items: center; gap: var(--space-2); justify-content: flex-end; }
 /* Interactive reactions on the floating bar (chips + "+" picker). The control
    stops its own click propagation, so tapping a reaction doesn't expand the bar. */
 .player-bar #pb-react .rx-strip { flex-wrap: nowrap; max-width: 220px; overflow: hidden; }
@@ -833,7 +1006,8 @@ body.has-player { padding-bottom: 108px; }
 .tracklist.edit li.dragging { opacity: 0.4; }
 .tracklist.edit li.uploading { opacity: 0.7; }
 .tracklist.edit li.uploading .grip { visibility: hidden; }
-.tracklist.edit .grip { color: var(--ink-faint); cursor: grab; font-size: 14px; }
+.grip { display: inline-flex; align-items: center; justify-content: center; color: var(--ink-faint); cursor: grab; font-size: 16px; touch-action: none; }
+.grip:hover { color: var(--ink-dim); }
 .tracklist.edit .ed-fields { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; min-width: 0; }
 .tracklist.edit .ed-fields input {
   font: inherit;
@@ -849,10 +1023,16 @@ body.has-player { padding-bottom: 108px; }
 }
 .tracklist.edit .ed-actions { display: flex; gap: 4px; align-items: center; }
 .tracklist.edit .ed-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
   background: transparent;
   border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
   font-size: 14px;
-  padding: 4px 8px;
   color: var(--ink-dim);
 }
 .tracklist.edit .ed-actions button:hover { color: var(--ink); border-color: var(--ink-dim); background: transparent; }
@@ -931,32 +1111,21 @@ body.has-player { padding-bottom: 108px; }
 .player-full[hidden] { display: none; }
 body.pf-open { overflow: hidden; }
 
+/* "Réduire": soft disc pinned top-left, clear of the notch / status bar. */
 .player-full .pf-min {
   position: absolute;
-  top: 16px; left: 16px;
-  font-size: 28px;
-  line-height: 1;
-  background: transparent;
-  color: var(--ink-dim);
-  padding: 6px 12px;
+  top: max(var(--space-4), env(safe-area-inset-top));
+  left: max(var(--space-4), env(safe-area-inset-left));
   z-index: 2;
 }
-.player-full .pf-min:hover { color: var(--accent); background: transparent; }
-
 .player-full .pf-arrow {
   position: absolute;
   top: 50%;
-  transform: translateY(-50%);
-  font-size: 40px;
-  line-height: 1;
-  background: transparent;
-  color: var(--ink-faint);
-  padding: 8px 14px;
+  margin-top: calc(var(--size) / -2);
   z-index: 2;
 }
-.player-full .pf-arrow:hover { color: var(--accent); background: transparent; }
-.player-full .pf-arrow-prev { left: 8px; }
-.player-full .pf-arrow-next { right: 8px; }
+.player-full .pf-arrow-prev { left: var(--space-3); }
+.player-full .pf-arrow-next { right: var(--space-3); }
 
 .player-full .pf-viewport {
   flex: 1;
@@ -1014,17 +1183,9 @@ body.pf-open { overflow: hidden; }
 .player-full .pf-controls {
   display: flex;
   align-items: center;
-  gap: 28px;
-  margin-top: 18px;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
 }
-.player-full .pf-controls button.icon {
-  background: transparent;
-  color: var(--ink);
-  font-size: 28px;
-  padding: 8px;
-}
-.player-full .pf-controls #pf-play { font-size: 40px; }
-.player-full .pf-controls button.icon:hover { color: var(--accent); background: transparent; }
 
 .player-full .pf-scrubrow {
   display: flex;
@@ -1046,13 +1207,10 @@ body.pf-open { overflow: hidden; }
   margin-top: 16px;
 }
 .player-full .pf-volrow input[type=range] { flex: 1; height: 4px; padding: 0; cursor: pointer; }
-.player-full .pf-volrow #pf-mute { font-size: 20px; padding: 4px 6px; }
+
 .player-full input[type=range] { accent-color: var(--accent); }
 /* Utility actions (cast + stop) below the volume row in the expanded view. */
-.player-full .pf-actions { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding-bottom: 8px; }
-.player-full .pf-actions .icon { background: transparent; color: var(--ink); font-size: 20px; padding: 4px 8px; }
-.player-full .pf-actions .icon:hover { color: var(--accent); background: transparent; }
-.player-full .pf-actions #pf-cast.active { color: var(--accent); }
+.player-full .pf-actions { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); padding-bottom: var(--space-2); }
 
 /* screen 2 — metadata */
 /* auto block margins (not justify-content) so a short panel sits centred in the
@@ -1070,7 +1228,7 @@ body.pf-open { overflow: hidden; }
 .player-full .pf-dots {
   display: flex;
   gap: 10px;
-  padding: 16px 0 24px;
+  padding: var(--space-4) 0 max(var(--space-5), env(safe-area-inset-bottom));
 }
 .player-full .pf-dot {
   width: 8px; height: 8px;
@@ -1132,11 +1290,16 @@ body.pf-open { overflow: hidden; }
 
 /* Per-season shuffle button in section headers */
 .season-block header .season-shuffle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--ctl);
+  height: var(--ctl-sm);
   background: transparent;
   border: 1px solid var(--line);
   color: var(--ink-dim);
-  padding: 4px 10px;
-  border-radius: var(--radius);
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
   font-size: 14px;
   cursor: pointer;
   margin-left: auto;
@@ -1151,24 +1314,29 @@ body.pf-open { overflow: hidden; }
 .save-btn { font-size: 16px; }
 .saved-filter .sf-del {
   position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 18px;
-  height: 18px;
+  top: -8px;
+  right: -8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
   padding: 0;
   line-height: 1;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--bg-elev-2);
   color: var(--ink-dim);
-  font-size: 13px;
+  font-size: 11px;
   cursor: pointer;
   opacity: 0;
   transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 .saved-filter:hover .sf-del,
 .saved-filter:focus-within .sf-del { opacity: 1; }
-.saved-filter .sf-del:hover { color: var(--accent); border-color: var(--accent); }
+.saved-filter .sf-del:hover { color: var(--accent); border-color: var(--accent); background: var(--bg-elev-2); }
+/* Touch screens have no hover: keep the delete badge visible. */
+@media (hover: none) { .saved-filter .sf-del { opacity: 1; } }
 
 /* -------- profile likes list -------- */
 .likes-list {
@@ -1186,14 +1354,13 @@ body.pf-open { overflow: hidden; }
 }
 .likes-list .lk-meta .title { font-family: var(--display); font-size: 17px; letter-spacing: 0.03em; }
 .likes-list .lk-meta .artist { font-size: 12px; color: var(--ink-dim); font-style: italic; }
-.likes-list .lk-play, .likes-list .lk-unlike {
+.likes-list .lk-unlike {
   background: transparent;
   border: 1px solid var(--line);
   color: var(--ink);
   padding: 6px 10px;
   font-size: 16px;
 }
-.likes-list .lk-play:hover { border-color: var(--accent); color: var(--accent); background: transparent; }
 .likes-list .lk-unlike:hover { background: transparent; }
 /* Scrollable pane sized to show ~10 rows; the rest scroll. */
 .likes-list.scroll { max-height: 600px; overflow-y: auto; }
@@ -1291,7 +1458,6 @@ body.pf-open { overflow: hidden; }
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
-.queue .grip { color: var(--ink-faint); cursor: grab; }
 .queue li.dragging { opacity: 0.4; }
 .queue .progress {
   height: 4px; background: var(--bg-elev); border-radius: 2px; overflow: hidden;
@@ -1366,7 +1532,8 @@ body.pf-open { overflow: hidden; }
   cursor: pointer;
 }
 .filter-toggle:hover { color: var(--ink); border-color: var(--ink); }
-.filter-caret { transition: transform 160ms ease; font-size: 10px; }
+.filter-toggle .ico { width: 14px; height: 14px; vertical-align: 0; }
+.filter-caret { display: inline-flex; transition: transform 160ms ease; }
 .filter-bar:not(.collapsed) .filter-caret { transform: rotate(180deg); }
 .filter-body {
   margin-top: 12px;
@@ -1412,8 +1579,11 @@ body.pf-open { overflow: hidden; }
 }
 .filter-group-head::-webkit-details-marker { display: none; }
 .filter-group-head::before {
-  content: '▾';
-  font-size: 10px;
+  content: '';
+  width: 12px; height: 12px;
+  background: currentColor;
+  -webkit-mask: var(--mask-chevron-down) center / contain no-repeat;
+          mask: var(--mask-chevron-down) center / contain no-repeat;
   transition: transform 160ms ease;
 }
 .filter-group[open] .filter-group-head::before { transform: rotate(180deg); }
@@ -1540,7 +1710,7 @@ body.pf-open { overflow: hidden; }
      play + expand on the right. Read-only reactions are dropped here to keep the
      tiny bar uncluttered — they're in the expanded view. */
   .player-bar {
-    left: 8px; right: 8px; bottom: 8px;
+    left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom));
     grid-template-columns: 1fr auto;
     gap: 10px;
     padding: 8px 12px;
@@ -1552,12 +1722,11 @@ body.pf-open { overflow: hidden; }
   .player-bar .now .a { font-size: 11px; }
   .player-bar .pb-right { gap: 6px; }
   .player-bar #pb-react .rx-strip { max-width: 96px; }
-  .player-bar .pb-bigplay { font-size: 28px; }
   body.has-player { padding-bottom: 88px; }
 
   /* full-screen player: swipe + dots drive navigation; hide edge arrows. */
   .player-full .pf-arrow { display: none; }
-  .player-full .pf-screen { padding: 56px 20px 16px; }
+  .player-full .pf-screen { padding: calc(max(var(--space-4), env(safe-area-inset-top)) + var(--ctl) + var(--space-2)) 20px 16px; }
   .player-full .pf-title { font-size: 24px; }
 }
 
@@ -1735,7 +1904,8 @@ body.pf-open { overflow: hidden; }
 .vld-row.vld-doubt select { border-color: var(--accent-soft); }
 .vld-alts { grid-column: 1 / -1; font-size: 12px; color: var(--ink-dim); }
 .vld-row .vld-save { padding: 6px 12px; font-size: 12px; white-space: nowrap; }
-.vld-status { font-size: 14px; min-width: 20px; color: var(--ink-dim); }
+.vld-status { font-size: 14px; min-width: 20px; color: var(--summer); }
+.vld-status.vld-err { color: var(--accent); font-size: 12px; }
 .vld-pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 20px 0; color: var(--ink-dim); font-size: 13px; }
 @media (max-width: 900px) {
   .vld-row { grid-template-columns: 1fr 1fr; }
@@ -1842,17 +2012,7 @@ body.desc-open { overflow: hidden; }
   border-bottom: 1px solid var(--line);
 }
 .desc-sheet-head h2 { margin: 0; font-size: 26px; min-width: 0; overflow-wrap: anywhere; }
-.desc-close {
-  flex-shrink: 0;
-  background: transparent;
-  border: none;
-  color: var(--ink-dim);
-  font-size: 24px;
-  line-height: 1;
-  padding: 0 4px;
-  cursor: pointer;
-}
-.desc-close:hover { background: transparent; color: var(--accent); }
+.desc-sheet-head .desc-close { align-self: center; margin: -6px -8px -6px 0; }
 .desc-sheet-body {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1870,9 +2030,11 @@ body.desc-open { overflow: hidden; }
 .rte:focus-within { border-color: var(--accent); }
 .rte-toolbar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-bottom: 1px solid var(--line); }
 .rte-toolbar button {
+  display: inline-flex; align-items: center; justify-content: center;
   background: transparent; border: none; color: var(--ink-dim); font-size: 14px;
-  min-width: 30px; padding: 4px 8px; border-radius: var(--radius); cursor: pointer;
+  min-width: var(--ctl-sm); height: var(--ctl-sm); padding: 0 8px; border-radius: var(--radius-sm); cursor: pointer;
 }
+.rte-toolbar button .ico { width: 16px; height: 16px; vertical-align: 0; }
 .rte-toolbar button:hover { background: var(--bg-elev-2); color: var(--ink); }
 .rte-body { min-height: 120px; max-height: 50vh; overflow-y: auto; padding: 12px; outline: none; }
 .rte-body:empty::before { content: attr(data-placeholder); color: var(--ink-faint); pointer-events: none; }

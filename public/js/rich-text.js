@@ -3,6 +3,7 @@
 // is HTML restricted to the allowlist below; it's sanitized again on display
 // since any allowlisted author can write it.
 
+import { icon } from './icons.js';
 import DOMPurify from 'https://cdn.jsdelivr.net/npm/dompurify@3/+esm';
 
 // Must stay ≤ the `description` size cap in firestore.rules.
@@ -49,9 +50,9 @@ const TOOLS = [
   { cmd: 'formatBlock', arg: 'h3', label: 'T', title: 'Intertitre' },
   { cmd: 'insertUnorderedList', label: '•', title: 'Liste à puces' },
   { cmd: 'insertOrderedList', label: '1.', title: 'Liste numérotée' },
-  { cmd: 'formatBlock', arg: 'blockquote', label: '❝', title: 'Citation' },
+  { cmd: 'formatBlock', arg: 'blockquote', label: icon('quote'), title: 'Citation' },
   { cmd: 'createLink', label: '🔗', title: 'Lien' },
-  { cmd: 'removeFormat', label: '⌫', title: 'Effacer la mise en forme' },
+  { cmd: 'removeFormat', label: icon('eraser'), title: 'Effacer la mise en forme' },
 ];
 
 /**

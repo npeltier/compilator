@@ -2,12 +2,14 @@
 // toggle button that stays pinned to the top of the viewport while scrolling.
 // Collapsed by default — only the toggle shows until the user opens it.
 
+import { icon } from './icons.js';
+
 export function filterBarHTML(innerHTML) {
   return `
     <div class="filter-bar collapsed" id="filterBar">
       <button type="button" class="filter-toggle" id="filterToggle" aria-expanded="false" aria-controls="filterBody">
-        <span class="filter-toggle-label">⌕ Filtres</span>
-        <span class="filter-caret" aria-hidden="true">▾</span>
+        <span class="filter-toggle-label">${icon('search')} Filtres</span>
+        <span class="filter-caret" aria-hidden="true">${icon('chevron-down')}</span>
       </button>
       <div class="filter-body" id="filterBody">
         ${innerHTML}

@@ -24,7 +24,7 @@ export function nextCompilationSlot(now = new Date()) {
 }
 
 export function slotLabel(slot) {
-  return `${slot.season === 'noel' ? '❄ Noël' : '☀ Été'} ${slot.year}`;
+  return `${slot.season === 'noel' ? 'Noël' : 'Été'} ${slot.year}`;
 }
 
 export function deadlineLabel(slot) {

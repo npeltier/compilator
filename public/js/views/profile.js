@@ -1,5 +1,6 @@
 // Profile view: edit displayName + avatar + password, browse own ❤️ likes.
 
+import { icon } from '../icons.js';
 import { logout } from '../auth-guard.js';
 import { auth, db, storage } from '../firebase-init.js';
 import {
@@ -314,7 +315,7 @@ export async function mount(el) {
       const emojis = [...getMyEmojis(songId)];
       const li = document.createElement('li');
       li.innerHTML = `
-        <button class="lk-play" title="Jouer à partir d'ici">▶</button>
+        <button class="play-btn play-btn--sm lk-play" title="Jouer à partir d'ici" aria-label="Jouer à partir d'ici">${icon('play')}</button>
         <div class="lk-meta">
           <div class="title">${escape(t.title)}</div>
           <div class="artist">${escape(t.artist)} ${t.compilationId ? `· <a href="/c/${t.compilationId}">${escape(t.compilationTitle)}</a>` : ''}</div>

@@ -4,6 +4,7 @@
 // drag-to-reorder, title/artist editing, audio re-upload, and song deletion,
 // plus a "🗑 Supprimer la compilation" button.
 
+import { icon, seasonIcon } from '../icons.js';
 import { auth, db } from '../firebase-init.js';
 import {
   collection,
@@ -189,13 +190,13 @@ export async function mount(el, { params }) {
         </button>
         <div class="art ${comp.coverPath ? '' : 'placeholder'}" id="hero-art"></div>
         <div class="meta">
-          <p class="eyebrow">${comp.season === 'noel' ? '❄ Noël' : '☀ Été'} ${comp.year || ''}${comp.status === 'draft' ? ' · brouillon' : ''}</p>
+          <p class="eyebrow">${seasonIcon(comp.season)}${comp.season === 'noel' ? 'Noël' : 'Été'} ${comp.year || ''}${comp.status === 'draft' ? ' · brouillon' : ''}</p>
           <h1>${escape(liveCompTitle)}</h1>
           <div class="by">par <a class="by-link" href="/author/${authorSlug(comp.author)}">${avatarHTML(comp.author, { size: 'sm' })}<span>${escape(displayNameFor(comp.author))}</span></a></div>
           <div class="stats">${songs.length} morceau${songs.length > 1 ? 'x' : ''} · ${fmt(totalDur)}</div>
           ${comp.status === 'draft' && canEdit ? '<div class="notice" style="margin:12px 0;">Brouillon non publié — visible seulement par toi. <a href="/upload">Continuer / publier</a></div>' : ''}
           <div class="actions">
-            <button class="btn-accent" id="playAll">▶ Tout écouter</button>
+            <button class="btn-accent" id="playAll">${icon('play')} Tout écouter</button>
             <button class="btn-ghost" id="likeComp" title="J'aime cette compilation" aria-label="J'aime cette compilation">🤍 J'aime</button>
             ${canEdit ? '<button class="btn-ghost" id="editBtn">✏ Modifier</button>' : ''}
           </div>
@@ -212,7 +213,7 @@ export async function mount(el, { params }) {
           <div class="desc-sheet" role="dialog" aria-modal="true" aria-labelledby="descSheetTitle">
             <div class="desc-sheet-head">
               <h2 id="descSheetTitle">${escape(liveCompTitle)}</h2>
-              <button type="button" class="desc-close" id="descClose" aria-label="Fermer">×</button>
+              <button type="button" class="icon-btn desc-close" id="descClose" aria-label="Fermer" title="Fermer">${icon('close')}</button>
             </div>
             <div class="desc-sheet-body rich">${descriptionHTML}</div>
           </div>
@@ -351,7 +352,7 @@ export async function mount(el, { params }) {
       <div class="detail-hero edit-mode">
         <div class="art ${comp.coverPath ? '' : 'placeholder'}" id="hero-art"></div>
         <div class="meta">
-          <p class="eyebrow">${comp.season === 'noel' ? '❄ Noël' : '☀ Été'} ${comp.year || ''}</p>
+          <p class="eyebrow">${seasonIcon(comp.season)}${comp.season === 'noel' ? 'Noël' : 'Été'} ${comp.year || ''}</p>
           <label for="edTitle" style="margin-top:8px;">Titre de la compilation</label>
           <input id="edTitle" value="${escape(editState.title)}">
           ${authorBlock}
@@ -643,7 +644,7 @@ export async function mount(el, { params }) {
         ? countryOptionsHTML(editCountries, r.artistCountryCode)
         : `<option value="${escape(r.artistCountryCode)}" selected>${escape(r.artistCountry || '— pays —')}</option>`;
       li.innerHTML = `
-        <span class="grip" title="Glisser pour réordonner">⋮⋮</span>
+        <span class="grip" title="Glisser pour réordonner">${icon('grip')}</span>
         <div class="ed-fields">
           <input class="ed-title" placeholder="Titre" value="${escape(r.title)}" ${r.uploading ? 'disabled' : ''}>
           <input class="ed-artist" placeholder="Artiste" value="${escape(r.artist)}" ${r.uploading ? 'disabled' : ''}>

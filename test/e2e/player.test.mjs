@@ -185,10 +185,10 @@ async function run() {
   };
   // Player state helpers.
   const title = () => page.$eval('#pb-title', (e) => e.textContent.trim()).catch(() => null);
-  const playGlyph = () => page.$eval('#pb-play', (e) => e.textContent.trim());
+  const playState = () => page.$eval('#pb-play', (e) => e.dataset.state);
   const waitTitle = (t) => page.waitForFunction((x) => document.querySelector('#pb-title')?.textContent.trim() === x, t, { timeout: 20000 });
-  const waitPlaying = () => page.waitForFunction(() => document.querySelector('#pb-play')?.textContent.trim() === '⏸', null, { timeout: 20000 });
-  const waitPaused = () => page.waitForFunction(() => document.querySelector('#pb-play')?.textContent.trim() === '▶', null, { timeout: 20000 });
+  const waitPlaying = () => page.waitForFunction(() => document.querySelector('#pb-play')?.dataset.state === 'playing', null, { timeout: 20000 });
+  const waitPaused = () => page.waitForFunction(() => document.querySelector('#pb-play')?.dataset.state === 'paused', null, { timeout: 20000 });
 
   try {
     step('log in');
@@ -213,7 +213,7 @@ async function run() {
     await waitTitle('PTEST Song One');
     await waitPlaying();
     assert.equal(await page.$eval('body', (b) => b.classList.contains('has-player')), true, 'has-player after play');
-    ok('clicked "PTEST Song One" → playing (⏸)');
+    ok('clicked "PTEST Song One" → playing');
 
     step('play / pause toggle');
     await page.click('#pb-play');
@@ -221,7 +221,7 @@ async function run() {
     ok('pause works (▶)');
     await page.click('#pb-play');
     await waitPlaying();
-    ok('resume works (⏸)');
+    ok('resume works');
 
     step('next is available on the floating bar; prev / next also work expanded');
     await page.click('#pb-next');

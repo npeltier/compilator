@@ -4,6 +4,7 @@
 // displayName exists yet) — emails never appear in URLs. We reverse-lookup the
 // real author email by walking the loaded compilations.
 
+import { icon } from '../icons.js';
 import { db } from '../firebase-init.js';
 import {
   collection,
@@ -275,7 +276,7 @@ export async function mount(el, { params }) {
       if (!t) return;
       const li = document.createElement('li');
       li.innerHTML = `
-        <button class="lk-play" title="Jouer ce morceau">▶</button>
+        <button class="play-btn play-btn--sm lk-play" title="Jouer ce morceau" aria-label="Jouer ce morceau">${icon('play')}</button>
         <div class="lk-meta">
           <div class="title">${escape(t.title)}</div>
           <div class="artist">${escape(t.artist)} ${t.compilationId ? `· <a href="/c/${t.compilationId}">${escape(t.compilationTitle)}</a>` : ''}</div>
@@ -391,7 +392,7 @@ export async function mount(el, { params }) {
     tracks.forEach((t, i) => {
       const li = document.createElement('li');
       li.innerHTML = `
-        <button class="lk-play" title="Jouer à partir d'ici">▶</button>
+        <button class="play-btn play-btn--sm lk-play" title="Jouer à partir d'ici" aria-label="Jouer à partir d'ici">${icon('play')}</button>
         <div class="lk-meta">
           <div class="title">${escape(t.title)}</div>
           <div class="artist">${escape(t.artist)} ${t.compilationId ? `· <a href="/c/${t.compilationId}">${escape(t.compilationTitle)}</a>` : ''}</div>

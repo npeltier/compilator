@@ -19,6 +19,7 @@ import {
 import { ensureCommunityReactionsLoaded } from './community-reactions.js';
 import { createReactionControl } from './reaction-control.js';
 import { coverUrl } from './image-url.js';
+import { icon } from './icons.js';
 import { navigate } from './router.js';
 import { ensureSongsLoaded, getSong, getCompilation } from './catalog.js';
 import { sanitizeRichText } from './rich-text.js';
@@ -180,7 +181,7 @@ async function castCurrent(position = 0) {
     url, title: t.title, artist: t.artist,
     album: t.compilationTitle || sourceLabel, coverUrl: cover, currentTime: position,
   });
-  setPlayIcon('⏸');
+  setPlayIcon(true);
 }
 
 function onCastConnect() {
@@ -247,8 +248,8 @@ export function initPlayer() {
     </div>
     <div class="pb-right">
       <div class="rx-host" id="pb-react"></div>
-      <button class="icon pb-bigplay" id="pb-play" title="Lecture / pause" aria-label="Lecture / pause">▶</button>
-      <button class="icon pb-next" id="pb-next" title="Suivant" aria-label="Suivant">⏭</button>
+      <button class="play-btn pb-play" id="pb-play" data-state="paused" title="Lecture" aria-label="Lecture">${icon('play')}</button>
+      <button class="icon-btn icon-btn--strong pb-next" id="pb-next" title="Suivant" aria-label="Suivant">${icon('next')}</button>
     </div>
   `;
   bar.setAttribute('role', 'button');
@@ -270,9 +271,9 @@ export function initPlayer() {
     updatePositionState();
     persistThrottled();
   });
-  audio.addEventListener('play', () => { userPaused = false; setPlayIcon('⏸'); setPlaybackState('playing'); persist(); });
+  audio.addEventListener('play', () => { userPaused = false; setPlayIcon(true); setPlaybackState('playing'); persist(); });
   audio.addEventListener('pause', () => {
-    setPlayIcon('▶');
+    setPlayIcon(false);
     setPlaybackState('paused');
     persist();
     // A pause we didn't ask for (incoming call, another app grabbing audio
@@ -303,7 +304,7 @@ export function initPlayer() {
     onConnect: onCastConnect,
     onDisconnect: onCastDisconnect,
     onTime: onCastTime,
-    onPlayPause: (playing) => setPlayIcon(playing ? '⏸' : '▶'),
+    onPlayPause: (playing) => setPlayIcon(playing),
     onEnded: () => playAt(cursor + 1),
   });
   setupMediaSession();
@@ -413,12 +414,19 @@ let pfRxSongId = null;
 let pfMetaSongId = null; // guards async screen-2 render against track changes
 let touchStartX = null;
 
-// Update the play/pause glyph on both the bar and the overlay.
-function setPlayIcon(txt) {
-  const barBtn = bar?.querySelector('#pb-play');
-  if (barBtn) barBtn.textContent = txt;
-  const fsBtn = fsEl?.querySelector('#pf-play');
-  if (fsBtn) fsBtn.textContent = txt;
+// Update the play/pause button on both the bar and the overlay. `data-state`
+// carries the state for styling and tests; the icon and label show the action
+// a tap would take (pause while playing).
+function setPlayIcon(playing) {
+  const state = playing ? 'playing' : 'paused';
+  const label = playing ? 'Pause' : 'Lecture';
+  for (const btn of [bar?.querySelector('#pb-play'), fsEl?.querySelector('#pf-play')]) {
+    if (!btn || btn.dataset.state === state) continue;
+    btn.dataset.state = state;
+    btn.innerHTML = icon(playing ? 'pause' : 'play');
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
 }
 
 function syncFullscreenTime(pos, cur, dur) {
@@ -435,9 +443,9 @@ function buildFullscreen() {
   fsEl.className = 'player-full';
   fsEl.hidden = true;
   fsEl.innerHTML = `
-    <button class="pf-min icon" id="pf-min" title="Réduire" aria-label="Réduire">⌄</button>
-    <button class="pf-arrow pf-arrow-prev icon" id="pf-prev-screen" aria-label="Écran précédent">‹</button>
-    <button class="pf-arrow pf-arrow-next icon" id="pf-next-screen" aria-label="Écran suivant">›</button>
+    <button class="icon-btn icon-btn--soft pf-min" id="pf-min" title="Réduire" aria-label="Réduire">${icon('chevron-down')}</button>
+    <button class="icon-btn icon-btn--lg pf-arrow pf-arrow-prev" id="pf-prev-screen" aria-label="Écran précédent">${icon('chevron-left')}</button>
+    <button class="icon-btn icon-btn--lg pf-arrow pf-arrow-next" id="pf-next-screen" aria-label="Écran suivant">${icon('chevron-right')}</button>
     <div class="pf-viewport">
       <div class="pf-track" id="pf-strack">
         <section class="pf-screen pf-screen-1">
@@ -449,9 +457,9 @@ function buildFullscreen() {
           </div>
           <div class="pf-react rx-host" id="pf-react"></div>
           <div class="pf-controls">
-            <button class="icon" id="pf-prev" title="Précédent" aria-label="Précédent">⏮</button>
-            <button class="icon" id="pf-play" title="Lecture / pause" aria-label="Lecture / pause">▶</button>
-            <button class="icon" id="pf-next" title="Suivant" aria-label="Suivant">⏭</button>
+            <button class="icon-btn icon-btn--xl icon-btn--strong" id="pf-prev" title="Précédent" aria-label="Précédent">${icon('prev')}</button>
+            <button class="play-btn play-btn--lg" id="pf-play" data-state="paused" title="Lecture" aria-label="Lecture">${icon('play')}</button>
+            <button class="icon-btn icon-btn--xl icon-btn--strong" id="pf-next" title="Suivant" aria-label="Suivant">${icon('next')}</button>
           </div>
           <div class="pf-scrubrow">
             <span class="time" id="pf-cur">0:00</span>
@@ -459,11 +467,11 @@ function buildFullscreen() {
             <span class="time" id="pf-tot">0:00</span>
           </div>
           <div class="pf-volrow">
-            <button class="icon" id="pf-mute" title="Couper le son" aria-label="Couper le son">🔊</button>
+            <button class="icon-btn" id="pf-mute" title="Couper le son" aria-label="Couper le son">🔊</button>
             <input type="range" id="pf-vol" class="vol" min="0" max="100" value="100" step="1" aria-label="Volume">
           </div>
           <div class="pf-actions">
-            <button class="icon" id="pf-cast" title="Diffuser (Chromecast)" aria-label="Diffuser" hidden>📺</button>
+            <button class="icon-btn" id="pf-cast" title="Diffuser (Chromecast)" aria-label="Diffuser" hidden>📺</button>
             <button class="btn-ghost" id="pf-stop">Arrêter</button>
           </div>
         </section>
@@ -554,7 +562,7 @@ function openFullscreen() {
     audio.currentTime || 0,
     audio.duration || 0,
   );
-  setPlayIcon(audio.paused ? '▶' : '⏸');
+  setPlayIcon(!audio.paused);
   syncVolumeUI();
 }
 
@@ -680,7 +688,7 @@ export async function playAt(idx) {
       url, title: t.title, artist: t.artist,
       album: t.compilationTitle || sourceLabel, coverUrl: cover, currentTime: 0,
     });
-    setPlayIcon('⏸');
+    setPlayIcon(true);
     setPlaybackState('playing');
     switching = false;
   } else {
@@ -761,7 +769,7 @@ async function restoreSession() {
     // autoplay without a user gesture, so attempting play() here just logs an
     // autoplay-policy warning and stays paused anyway. Let the user resume.
     userPaused = true;
-    bar.querySelector('#pb-play').textContent = '▶';
+    setPlayIcon(false);
     updateMediaSession();
   } catch (err) {
     /* ignore — session is best-effort */

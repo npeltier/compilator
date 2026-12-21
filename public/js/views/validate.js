@@ -11,6 +11,7 @@
 // the stored country is a coin-flip. The rival candidates ride along in
 // `geoAlternatives` and are shown on the row so the choice can be made here.
 
+import { icon } from '../icons.js';
 import { requireAdmin } from '../auth-guard.js';
 import { db } from '../firebase-init.js';
 import {
@@ -66,9 +67,9 @@ export async function mount(el, { query }) {
           ${slice.map((s, i) => rowHTML(s, page * PAGE + i)).join('') || '<div class="notice">Rien à valider 🎉</div>'}
         </div>
         <div class="vld-pager">
-          <button class="btn-ghost" id="vldPrev" ${page === 0 ? 'disabled' : ''}>‹ Précédent</button>
+          <button class="btn-ghost" id="vldPrev" ${page === 0 ? 'disabled' : ''}>${icon('chevron-left')} Précédent</button>
           <span>Page ${page + 1} / ${pages}</span>
-          <button class="btn-ghost" id="vldNext" ${page >= pages - 1 ? 'disabled' : ''}>Suivant ›</button>
+          <button class="btn-ghost" id="vldNext" ${page >= pages - 1 ? 'disabled' : ''}>Suivant ${icon('chevron-right')}</button>
         </div>
       </div>`;
     el.querySelectorAll('.vld-country').forEach((sel) => { sel.innerHTML = optionsHTML(sel.dataset.code || ''); });
@@ -139,7 +140,7 @@ export async function mount(el, { query }) {
         // re-render (paging back to this row) resurrects the old values from the
         // stale object — and a second save would write them back.
         updateSongLocal(row.dataset.song, patch);
-        status.textContent = '✓';
+        status.innerHTML = icon('check');
         row.classList.add('vld-done');
         // A corrected artist invalidates the duplicate chips on both sides: the
         // song's own sameArtist list and those of the songs that used to match
@@ -152,7 +153,8 @@ export async function mount(el, { query }) {
           }
         }
       } catch (err) {
-        status.textContent = `✗ ${err.code || err.message}`;
+        status.textContent = err.code || err.message;
+        status.classList.add('vld-err');
         btn.disabled = false;
       }
     });

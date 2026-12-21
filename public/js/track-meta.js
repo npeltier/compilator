@@ -3,6 +3,7 @@
 // Used by the compilation view (inline track rows) and the full-screen player
 // overlay so both stay in sync.
 
+import { icon } from './icons.js';
 import { coverUrl } from './image-url.js';
 import { getCompilation, isCompVisible } from './catalog.js';
 
@@ -84,7 +85,7 @@ export function artistDetailHTML(song, { compilationId = null } = {}) {
   const artistRows = [
     row('Origine', place ? escape(place) : ''),
     row('Discogs', song.discogs?.artistId
-      ? `<a href="${escape(DISCOGS_ARTIST(song.discogs.artistId))}" target="_blank" rel="noopener">Page artiste ↗</a>`
+      ? `<a href="${escape(DISCOGS_ARTIST(song.discogs.artistId))}" target="_blank" rel="noopener">Page artiste ${icon('external')}</a>`
       : ''),
   ].join('');
   const bio = song.artistBio ? `<p class="pfd-bio">${escape(song.artistBio)}</p>` : '';
@@ -107,7 +108,7 @@ export function artistDetailHTML(song, { compilationId = null } = {}) {
     row('Piste', song.track ? escape(String(song.track)) : ''),
     row('Durée', escape(mmss(song.duration))),
     row('Disque', song.discogs?.releaseUrl
-      ? `<a href="${escape(song.discogs.releaseUrl)}" target="_blank" rel="noopener">Discogs ↗</a>`
+      ? `<a href="${escape(song.discogs.releaseUrl)}" target="_blank" rel="noopener">Discogs ${icon('external')}</a>`
       : ''),
   ].join('');
   const trackBlock = trackRows
@@ -160,7 +161,7 @@ export function enrichFactsHTML(t, { bio = 'toggle', yearCountry = true } = {}) 
   if (place) facts.push(escape(place));
 
   const link = t.discogsUrl
-    ? `<a class="tk-discogs" href="${escape(t.discogsUrl)}" target="_blank" rel="noopener" title="Voir le disque sur Discogs">Discogs ↗</a>`
+    ? `<a class="tk-discogs" href="${escape(t.discogsUrl)}" target="_blank" rel="noopener" title="Voir le disque sur Discogs">Discogs ${icon('external')}</a>`
     : '';
   const hasBio = !!t.artistBio && bio !== 'none';
   const bioBtn = (hasBio && bio === 'toggle')

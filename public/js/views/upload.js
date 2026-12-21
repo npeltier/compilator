@@ -6,6 +6,7 @@
 // the author's existing compilation for the slot and continue editing it instead
 // of creating a second. If it's already published, we send them to it.
 
+import { icon } from '../icons.js';
 import { auth, db } from '../firebase-init.js';
 import { uploadSong, uploadCover, runWithConcurrency, recomputeDurations, recomputeDoublons } from '../upload-pipeline.js';
 import { nextCompilationSlot, slotLabel, deadlineLabel } from '../slot.js';
@@ -284,7 +285,7 @@ export async function mount(el) {
       const statusCls = it.status === 'done' || it.status === 'uploaded' ? 'ok'
         : it.status === 'error' ? 'err' : it.status === 'dup' ? 'dup' : '';
       li.innerHTML = `
-        <span class="grip">⋮⋮</span>
+        <span class="grip">${icon('grip')}</span>
         <div>
           <div>${escape(it.title)}</div>
           <div style="color:var(--ink-dim);font-size:12px;font-style:italic">${escape(it.artist)} · ${fmtDur(it.duration)}</div>
@@ -298,7 +299,7 @@ export async function mount(el) {
         </div>
         <div class="progress"><span style="width:${(it.progress ? it.progress * 100 : 0).toFixed(0)}%"></span></div>
         <div class="status ${statusCls}">${STATUS_LABEL[it.status] || it.status}</div>
-        ${it.removed ? '<a href="#" class="row-undo">annuler</a>' : '<button class="row-del" title="Retirer" aria-label="Retirer">✕</button>'}
+        ${it.removed ? '<a href="#" class="row-undo">annuler</a>' : `<button class="icon-btn icon-btn--sm icon-btn--danger row-del" title="Retirer" aria-label="Retirer">${icon('close')}</button>`}
       `;
       // Drag reorder (skip while uploading).
       li.addEventListener('dragstart', (e) => { li.classList.add('dragging'); e.dataTransfer.setData('text/plain', i); });

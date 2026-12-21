@@ -7,6 +7,7 @@
 //   - author      → navigate to /author/:slug
 //   - song        → play its compilation starting at that track
 
+import { icon } from './icons.js';
 import {
   visibleCompilations,
   visibleSongs,
@@ -113,7 +114,7 @@ export function initSearch() {
     }
     if (songs.length) {
       panel.appendChild(group('Morceaux', songs.map((t) => item({
-        icon: '♪',
+        iconHTML: icon('music'),
         title: t.title,
         sub: t.artist,
         compLink: t.compilationId ? { id: t.compilationId, title: t.compilationTitle } : null,

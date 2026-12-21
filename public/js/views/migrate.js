@@ -1,6 +1,7 @@
 // Admin-only bulk import view: drop legacy ZIPs, extract MP3s in the browser
 // and upload them via the same pipeline as the fancy upload page.
 
+import { icon } from '../icons.js';
 import { db } from '../firebase-init.js';
 import { requireAdmin } from '../auth-guard.js';
 import { uploadSong, runWithConcurrency } from '../upload-pipeline.js';
@@ -190,7 +191,7 @@ export async function mount(el) {
         <ul class="queue">
           ${c.songs.map((s) => `
             <li>
-              <span class="grip">⋮</span>
+              <span class="grip">${icon('grip')}</span>
               <div>
                 <div>${escape(s.title)}</div>
                 <div style="color:var(--ink-dim);font-size:12px;font-style:italic">${escape(s.artist)} · ${fmtDur(s.duration)}</div>
