@@ -39,7 +39,7 @@ async function requireAuthorOrAdmin(comp, email) {
  * Storage JS SDK (bypassing Function HTTP body limits), then calls this to dedupe
  * the binary and create the song row in the compilation.
  */
-export const processSong = onCall({ memory: '512MiB', timeoutSeconds: 120 }, async (req) => {
+export const processSong = onCall({ memory: '2GiB', timeoutSeconds: 540 }, async (req) => {
   const { uid, email } = await requireAllowlistedCaller(req.auth);
   const { tempPath, compilationId, order } = req.data || {};
   if (!tempPath || !compilationId || order == null) {
@@ -90,7 +90,7 @@ export const uploadCover = onCall({ memory: '256MiB', timeoutSeconds: 60 }, asyn
  * goes through the same dedup pipeline as processSong. Title/artist on the
  * song doc are preserved; only hash/storagePath/duration update.
  */
-export const replaceSong = onCall({ memory: '512MiB', timeoutSeconds: 120 }, async (req) => {
+export const replaceSong = onCall({ memory: '2GiB', timeoutSeconds: 540 }, async (req) => {
   const { uid, email } = await requireAllowlistedCaller(req.auth);
   const { tempPath, compilationId, songId } = req.data || {};
   if (!tempPath || !compilationId || !songId) {

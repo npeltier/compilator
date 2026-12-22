@@ -14,9 +14,12 @@ import {
   httpsCallable,
 } from 'https://www.gstatic.com/firebasejs/10.13.2/firebase-functions.js';
 
-const processSongFn = httpsCallable(functions, 'processSong');
+// Long tracks (30+ min) take minutes server-side (transcode + loudness pass);
+// the SDK's default 70s client timeout would abort before the function does.
+const LONG_CALL = { timeout: 540_000 };
+const processSongFn = httpsCallable(functions, 'processSong', LONG_CALL);
 const uploadCoverFn = httpsCallable(functions, 'uploadCover');
-const replaceSongFn = httpsCallable(functions, 'replaceSong');
+const replaceSongFn = httpsCallable(functions, 'replaceSong', LONG_CALL);
 const deleteCompilationFn = httpsCallable(functions, 'deleteCompilation');
 const recomputeDurationsFn = httpsCallable(functions, 'recomputeDurations');
 const recomputeDoublonsFn = httpsCallable(functions, 'recomputeDoublons');
