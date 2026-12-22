@@ -75,6 +75,31 @@ describe('computeDoublonsForSong', () => {
     expect(computeDoublonsForSong([...all, target], target)).toEqual({ sameTrack: [], sameArtist: [] });
   });
 
+  test('joint credits "A, B" and "A & B" match each artist on its own', () => {
+    const songs = [
+      { id: 'duo1', compilationId: 'c1', hash: 'd1', artist: 'Serge Gainsbourg & Jane Birkin' },
+      { id: 'duo2', compilationId: 'c2', hash: 'd2', artist: 'Jane Birkin, Serge Gainsbourg' },
+      { id: 'solo', compilationId: 'c3', hash: 'd3', artist: 'jane birkin' },
+      { id: 'other', compilationId: 'c4', hash: 'd4', artist: 'Brigitte Bardot' },
+    ];
+    expect(computeDoublonsForSong(songs, songs[2]).sameArtist).toEqual([
+      { compilationId: 'c1', songId: 'duo1' },
+      { compilationId: 'c2', songId: 'duo2' },
+    ]);
+    expect(computeDoublonsForSong(songs, songs[0]).sameArtist).toEqual([
+      { compilationId: 'c2', songId: 'duo2' },
+      { compilationId: 'c3', songId: 'solo' },
+    ]);
+  });
+
+  test('a band named with a comma still matches its exact credit', () => {
+    const songs = [
+      { id: 'a', compilationId: 'c1', hash: 'e1', artist: 'Earth, Wind & Fire' },
+      { id: 'b', compilationId: 'c2', hash: 'e2', artist: 'earth, wind & fire' },
+    ];
+    expect(computeDoublonsForSong(songs, songs[0]).sameArtist).toEqual([{ compilationId: 'c2', songId: 'b' }]);
+  });
+
   test('the same song in two compilations is a doublon of itself', () => {
     const a = { id: 's1', compilationId: 'c1', hash: 'h', artist: 'A' };
     const b = { id: 's1', compilationId: 'c2', hash: 'h', artist: 'A' };
@@ -149,6 +174,15 @@ describe('recomputeDoublonsForCompilation', () => {
     expect(updated).toBe(2);
     expect(written(db, 'c1/a').sameArtist).toEqual([{ compilationId: 'c1', songId: 'b' }]);
     expect(written(db, 'c1/b').sameArtist).toEqual([{ compilationId: 'c1', songId: 'a' }]);
+  });
+
+  test('a solo upload refreshes the joint credits it belongs to', async () => {
+    const db = fakeDb([
+      songDoc('c1', 'solo', { hash: 'h1', artist: 'Jane Birkin' }),
+      songDoc('c2', 'duo', { hash: 'h2', artist: 'Serge Gainsbourg & Jane Birkin' }),
+    ]);
+    await recomputeDoublonsForCompilation(db, 'c1');
+    expect(written(db, 'c2/duo').sameArtist).toEqual([{ compilationId: 'c1', songId: 'solo' }]);
   });
 
   test('pulls in songs outside the compilation that share a hash', async () => {

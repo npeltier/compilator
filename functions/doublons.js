@@ -3,11 +3,35 @@ export function normalizeArtist(artist) {
 }
 
 /**
+ * The set of artist keys a credit stands for: "A, B" and "A & B" are joint
+ * credits of two distinct artists, so each name counts on its own. The full
+ * credit is kept too, so a band like "Earth, Wind & Fire" still matches itself.
+ */
+export function artistKeys(artist) {
+  const full = normalizeArtist(artist);
+  if (!full) return new Set();
+  const keys = new Set([full]);
+  for (const part of full.split(/\s*[,&]\s*/)) {
+    if (part) keys.add(part);
+  }
+  return keys;
+}
+
+function sharesArtist(keys, artist) {
+  if (!keys.size) return false;
+  for (const k of artistKeys(artist)) {
+    if (keys.has(k)) return true;
+  }
+  return false;
+}
+
+/**
  * Pure in-memory computation of doublons for one song against the full set.
- * sameArtist excludes songs already in sameTrack.
+ * sameArtist excludes songs already in sameTrack; joint credits ("A, B",
+ * "A & B") match any song sharing one of their artists.
  */
 export function computeDoublonsForSong(allSongs, target) {
-  const targetArtist = normalizeArtist(target.artist);
+  const targetArtists = artistKeys(target.artist);
   const sameTrack = [];
   const sameTrackKeys = new Set();
 
@@ -20,11 +44,11 @@ export function computeDoublonsForSong(allSongs, target) {
   }
 
   const sameArtist = [];
-  if (targetArtist) {
+  if (targetArtists.size) {
     for (const s of allSongs) {
       if (s.id === target.id && s.compilationId === target.compilationId) continue;
       if (sameTrackKeys.has(`${s.compilationId}/${s.id}`)) continue;
-      if (normalizeArtist(s.artist) === targetArtist) {
+      if (sharesArtist(targetArtists, s.artist)) {
         sameArtist.push({ compilationId: s.compilationId, songId: s.id });
       }
     }
@@ -84,10 +108,9 @@ export async function recomputeDoublonsForSeeds(db, seeds) {
   const affected = new Set(seedKeys);
   for (const seed of seeds) {
     const hashes = new Set((seed.hashes || []).filter(Boolean));
-    const seedArtist = normalizeArtist(seed.artist);
+    const seedArtists = artistKeys(seed.artist);
     for (const s of allSongs) {
-      if ((s.hash && hashes.has(s.hash))
-          || (seedArtist && normalizeArtist(s.artist) === seedArtist)) {
+      if ((s.hash && hashes.has(s.hash)) || sharesArtist(seedArtists, s.artist)) {
         affected.add(`${s.compilationId}/${s.id}`);
       }
     }
