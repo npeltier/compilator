@@ -45,9 +45,13 @@ const coverObserver = new IntersectionObserver((entries) => {
 // The "Publiée. Bravo." banner only lingers for a day after publication.
 const PUBLISHED_BANNER_MS = 24 * 60 * 60 * 1000;
 // Compilations published before `publishedAt` existed fall back to their last
-// update; with no timestamp at all (fresh local cache) the banner still shows.
+// update. A published compilation with no usable timestamp is old by definition
+// (every publish now stamps `publishedAt`, locally too), so it gets no banner.
 function publishedMs(comp) {
-  return (comp.publishedAt ?? comp.updatedAt)?.toMillis?.() ?? Date.now();
+  const ts = comp.publishedAt ?? comp.updatedAt;
+  if (typeof ts?.toMillis === 'function') return ts.toMillis();
+  if (ts instanceof Date) return ts.getTime();
+  return 0;
 }
 
 export async function mount(el, { query }) {

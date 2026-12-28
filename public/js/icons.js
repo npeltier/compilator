@@ -32,7 +32,9 @@ const OUTLINE = {
 };
 
 const SOLID = {
-  play: '<path d="M7.5 4.6v14.8a1.2 1.2 0 0 0 1.8 1l12-7.4a1.2 1.2 0 0 0 0-2l-12-7.4a1.2 1.2 0 0 0-1.8 1z"/>',
+  // Bounding box spans x 5.8–20.2: centred at 13, i.e. nudged right of the
+  // geometric centre by the usual optical offset for a right-pointing triangle.
+  play: '<path d="M5.8 4.6v14.8a1.2 1.2 0 0 0 1.8 1l12-7.4a1.2 1.2 0 0 0 0-2l-12-7.4a1.2 1.2 0 0 0-1.8 1z"/>',
   pause: '<rect x="5.5" y="4" width="4.5" height="16" rx="1.4"/><rect x="14" y="4" width="4.5" height="16" rx="1.4"/>',
   next: '<path d="M4 5.4v13.2a1.2 1.2 0 0 0 1.9 1l9.4-6.6a1.2 1.2 0 0 0 0-2L5.9 4.4A1.2 1.2 0 0 0 4 5.4z"/><rect x="17" y="4" width="3" height="16" rx="1.5"/>',
   prev: '<path d="M20 5.4v13.2a1.2 1.2 0 0 1-1.9 1l-9.4-6.6a1.2 1.2 0 0 1 0-2l9.4-6.6A1.2 1.2 0 0 1 20 5.4z"/><rect x="4" y="4" width="3" height="16" rx="1.5"/>',
