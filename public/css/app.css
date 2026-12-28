@@ -551,6 +551,48 @@ label {
   font-size: 12px;
   color: var(--ink-dim);
 }
+.notif-report {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  font: inherit;
+  font-size: 13px; /* matches .nav-links a, incl. its mobile override */
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  border: none;
+  margin-top: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.notif-report:hover { background: transparent; color: var(--ink); }
+
+.diag-dialog {
+  width: min(92vw, 440px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.diag-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.diag-form { display: flex; flex-direction: column; gap: 12px; padding: 20px; margin: 0; }
+.diag-title { margin: 0; font-size: 18px; }
+.diag-help { margin: 0; font-size: 13px; color: var(--ink-dim); }
+.diag-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2, var(--bg));
+  color: var(--ink);
+  resize: vertical;
+}
+.diag-status { margin: 0; min-height: 1.2em; font-size: 13px; color: var(--ink-dim); }
+.diag-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .toast {
   position: fixed;
@@ -1687,7 +1729,7 @@ body.pf-open { overflow: hidden; }
     flex-wrap: wrap;
     order: 2;
   }
-  .nav-links a { font-size: 11px; letter-spacing: 0.1em; }
+  .nav-links a, .nav-links .notif-report { font-size: 11px; letter-spacing: 0.1em; }
   /* Keep the avatar (and thus the profile link) on phones; drop the name only. */
   .nav-links .who-name { display: none; }
   /* Search covers the whole top of the bar (brand row). */

@@ -24,6 +24,7 @@ import { navigate } from './router.js';
 import { ensureSongsLoaded, getSong, getCompilation } from './catalog.js';
 import { sanitizeRichText } from './rich-text.js';
 import { artistDetailHTML, paintDoublonCovers, escape as escapeHTML } from './track-meta.js';
+import { diag, initDiag } from './diag.js';
 import {
   initCast, isCasting, requestCastSession, castTrack, castPlayPause, castSeek,
 } from './cast.js';
@@ -85,11 +86,17 @@ async function prefetchBlob(storagePath) {
     if (!url) return null;
     const resp = await fetch(url);
     if (!resp.ok) throw new Error(`fetch ${resp.status}`);
-    const objUrl = URL.createObjectURL(await resp.blob());
+    const blob = await resp.blob();
+    const objUrl = URL.createObjectURL(blob);
     audioBlobCache.set(storagePath, objUrl);
+    diag('prefetch-ok', { path: storagePath.slice(-16), mb: Math.round(blob.size / 1e5) / 10 });
     return objUrl;
   })()
-    .catch((err) => { console.warn('prefetch blob failed', storagePath, err?.message || err); return null; })
+    .catch((err) => {
+      console.warn('prefetch blob failed', storagePath, err?.message || err);
+      diag('prefetch-fail', { path: storagePath.slice(-16), msg: String(err?.message || err).slice(0, 120) });
+      return null;
+    })
     .finally(() => blobInFlight.delete(storagePath));
   blobInFlight.set(storagePath, p);
   return p;
@@ -157,6 +164,7 @@ let lastRemoteDuration = 0;
 // OS media keys all share one path (and the cast branch lives in one place).
 function togglePlayPause() {
   if (isCasting()) { castPlayPause(); return; }
+  diag('user-toggle', { wasPaused: audio.paused });
   if (audio.paused) { userPaused = false; audio.play().catch(() => {}); }
   else { userPaused = true; audio.pause(); }
 }
@@ -232,6 +240,7 @@ function shuffleArr(arr) {
 
 export function initPlayer() {
   if (bar) return;
+  initDiag(audio, () => queue[cursor] || null);
   bar = document.createElement('div');
   bar.className = 'player-bar';
   bar.hidden = true;
@@ -358,7 +367,8 @@ function saveVolume() {
 // signal instead of spinning. Guarded against the mid-swap `pause()` in playAt.
 function resumeIfInterrupted() {
   if (userPaused || switching || cursor < 0 || !audio.src || audio.ended || !audio.paused) return;
-  audio.play().catch(() => {});
+  diag('auto-resume');
+  audio.play().catch((err) => diag('auto-resume-fail', { name: err?.name }));
 }
 
 // The bar shows one reaction control, rebuilt when the current track changes.
@@ -643,6 +653,7 @@ export function playQueue(tracks, opts = {}) {
 }
 
 export async function playAt(idx) {
+  diag('playAt', { idx, of: queue.length, cached: audioBlobCache.has(queue[idx]?.storagePath) });
   if (idx < 0 || idx >= queue.length) { stop(); return; }
   switching = true; // suppress auto-resume while we swap the outgoing track out
   cursor = idx;
@@ -674,6 +685,7 @@ export async function playAt(idx) {
     // leaving the player stuck. If the WHOLE queue is unavailable, stop trying
     // but keep the bar on this track (don't tear the player down).
     console.warn('Morceau indisponible, passage au suivant :', t.title, err?.code || err);
+    diag('track-unavailable', { code: err?.code || String(err).slice(0, 120) });
     skippedInARow += 1;
     if (skippedInARow >= queue.length) { skippedInARow = 0; switching = false; return; }
     // Wrap with modulo so skipping never runs off the end into stop().
@@ -700,6 +712,7 @@ export async function playAt(idx) {
       // Expected, non-fatal: NotAllowedError (autoplay blocked, stay paused) and
       // AbortError (this play() was superseded by a quick pause()/next track).
       if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') console.error('playback failed', err);
+      diag('play-rejected', { name: err?.name, msg: String(err?.message || '').slice(0, 120) });
     } finally {
       switching = false;
     }
@@ -710,6 +723,7 @@ export async function playAt(idx) {
 }
 
 export function stop() {
+  diag('stop');
   switching = false;
   userPaused = false;
   audio.pause();
@@ -785,11 +799,11 @@ function setupMediaSession() {
   };
   // `play` doubles as the resume signal after a call: clearing userPaused lets
   // the auto-resume paths take over again.
-  set('play', () => { userPaused = false; audio.play().catch(() => {}); });
-  set('pause', () => { userPaused = true; audio.pause(); });
-  set('previoustrack', () => playAt(cursor - 1));
-  set('nexttrack', () => playAt(cursor + 1));
-  set('stop', () => stop());
+  set('play', () => { diag('ms:play'); userPaused = false; audio.play().catch(() => {}); });
+  set('pause', () => { diag('ms:pause'); userPaused = true; audio.pause(); });
+  set('previoustrack', () => { diag('ms:prev'); playAt(cursor - 1); });
+  set('nexttrack', () => { diag('ms:next'); playAt(cursor + 1); });
+  set('stop', () => { diag('ms:stop'); stop(); });
   set('seekto', (d) => { if (d.seekTime != null && isFinite(d.seekTime)) audio.currentTime = d.seekTime; });
 }
 function setPlaybackState(state) {

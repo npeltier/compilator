@@ -154,6 +154,16 @@ service cloud.firestore {
       allow read: if isAllowlisted();
     }
 
+    // Playback diagnostics sent from the profile menu (public/js/diag.js).
+    // Write-once by the reporting user; only admins read them.
+    match /diagReports/{reportId} {
+      allow create: if isAllowlisted()
+                    && request.resource.data.email == callerEmail()
+                    && request.resource.data.uid == request.auth.uid;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

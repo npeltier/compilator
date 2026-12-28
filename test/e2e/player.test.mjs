@@ -356,6 +356,24 @@ async function run() {
     await page.waitForURL((u) => u.pathname.startsWith('/author/'), { timeout: 20000 });
     ok(`navigated to ${new URL(page.url()).pathname}`);
 
+    step('profile menu → "Signaler un problème" → report with the playback journal lands in /diagReports');
+    await page.click('#who');
+    await page.click('[data-diag-report]');
+    await page.fill('#diagNote', 'PTEST coupure après changement de morceau');
+    await page.click('#diagSend');
+    await page.waitForFunction(() => /Merci/.test(document.getElementById('diagStatus')?.textContent || ''), null, { timeout: 15000 });
+    const reports = await db.collection('diagReports').where('note', '==', 'PTEST coupure après changement de morceau').get();
+    assert.equal(reports.size, 1, 'exactly one report written');
+    const report = reports.docs[0].data();
+    assert.equal(report.email, EMAIL);
+    const evs = new Set(report.entries.map((e) => e.ev));
+    for (const ev of ['boot', 'playAt', 'a:playing', 'a:pause', 'user-toggle']) {
+      assert.ok(evs.has(ev), `journal has ${ev} (got ${[...evs].join(',')})`);
+    }
+    assert.ok(report.entries.some((e) => e.track?.includes('PTEST')), 'entries carry the current track');
+    await reports.docs[0].ref.delete();
+    ok(`report sent with ${report.entries.length} entries`);
+
     assert.deepEqual(pageErrors, [], `unexpected page errors: ${JSON.stringify(pageErrors)}`);
   } finally {
     await browser.close();

@@ -8,6 +8,7 @@
 
 import { avatarHTML, paintAvatars } from './avatar.js';
 import { authorSlug, displayNameFor } from './catalog.js';
+import { openDiagDialog } from './diag.js';
 import { showToast } from './toast.js';
 import {
   currentCut,
@@ -44,6 +45,7 @@ export function initNotifications(user) {
   }
 
   function onDocClick(e) {
+    if (e.target.closest('[data-diag-report]')) { closePanel(); openDiagDialog(); return; }
     if (!wrap.contains(e.target)) closePanel();      // click outside → close
     else if (e.target.closest('a')) closePanel();    // followed a link → close, let router navigate
   }
@@ -84,7 +86,8 @@ export function initNotifications(user) {
   function renderPanel() {
     const cut = currentCut();
     const unseen = getFeed().filter((e) => e.ts > cut);  // read entries disappear once seen
-    const foot = `<a class="notif-foot" href="/profile">Profil &amp; réglages</a>`;
+    const foot = `<a class="notif-foot" href="/profile">Profil &amp; réglages</a>`
+      + `<button type="button" class="notif-foot notif-report" data-diag-report>Signaler un problème</button>`;
     if (!unseen.length) {
       panel.innerHTML = `<div class="notif-head">Notifications</div>`
         + `<div class="notif-empty">Rien de neuf pour l'instant.</div>${foot}`;
