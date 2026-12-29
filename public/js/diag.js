@@ -19,6 +19,8 @@ const KEY = 'compilator.diag.v1';
 const MAX_ENTRIES = 800;
 const FLUSH_MS = 2000;
 const HEARTBEAT_MS = 30000;
+// Screen off is where Android cuts happen: sample densely enough to pin them.
+const HIDDEN_HEARTBEAT_MS = 2000;
 
 let entries = load();
 let flushTimer = null;
@@ -115,9 +117,16 @@ export function initDiag(audio, getTrack) {
     diag('js-rejection', { msg: String(e.reason?.message || e.reason).slice(0, 200) });
   });
   navigator.connection?.addEventListener?.('change', () => diag('net-change'));
-  // Heartbeat while something is loaded: a gap much longer than HEARTBEAT_MS
-  // means the page's JS was frozen, not just the audio.
-  setInterval(() => { if (audio.src && !audio.paused) diag('tick'); }, HEARTBEAT_MS);
+  // Heartbeat while playing: a gap much longer than the interval means the
+  // page's JS was frozen, not just the audio.
+  let lastTick = 0;
+  setInterval(() => {
+    if (!audio.src || audio.paused) return;
+    const every = document.hidden ? HIDDEN_HEARTBEAT_MS : HEARTBEAT_MS;
+    if (Date.now() - lastTick < every - 100) return;
+    lastTick = Date.now();
+    diag('tick');
+  }, HIDDEN_HEARTBEAT_MS);
   diag('boot', { ua: navigator.userAgent, wasDiscarded: document.wasDiscarded });
 }
 

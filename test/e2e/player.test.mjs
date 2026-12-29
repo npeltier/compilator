@@ -356,6 +356,29 @@ async function run() {
     await page.waitForURL((u) => u.pathname.startsWith('/author/'), { timeout: 20000 });
     ok(`navigated to ${new URL(page.url()).pathname}`);
 
+    step('auto-advance at track end never reports "paused" (to the OS or the play button)');
+    await search('PTEST Song One', 'Morceaux', 'PTEST Song One');
+    await clickResult('Morceaux', 'PTEST Song One');
+    await waitTitle('PTEST Song One');
+    await waitPlaying();
+    await page.evaluate(() => {
+      window.__states = [];
+      const ms = navigator.mediaSession;
+      let v = ms.playbackState;
+      Object.defineProperty(ms, 'playbackState', {
+        configurable: true,
+        get: () => v,
+        set: (s) => { v = s; window.__states.push(`ms:${s}`); },
+      });
+      new MutationObserver(() => window.__states.push(`btn:${document.querySelector('#pb-play').dataset.state}`))
+        .observe(document.querySelector('#pb-play'), { attributes: true, attributeFilter: ['data-state'] });
+    });
+    await waitTitle('PTEST Song Two'); // the 2s tone ends on its own
+    await waitPlaying();
+    const states = await page.evaluate(() => window.__states);
+    assert.ok(!states.some((s) => s.endsWith(':paused')), `no paused state across auto-advance, got: ${states.join(', ')}`);
+    ok(`Song One → Song Two without a pause (${states.join(', ') || 'no state change'})`);
+
     step('profile menu → "Signaler un problème" → report with the playback journal lands in /diagReports');
     await page.click('#who');
     await page.click('[data-diag-report]');

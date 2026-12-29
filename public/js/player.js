@@ -282,6 +282,10 @@ export function initPlayer() {
   });
   audio.addEventListener('play', () => { userPaused = false; setPlayIcon(true); setPlaybackState('playing'); persist(); });
   audio.addEventListener('pause', () => {
+    // A track reaching its end fires `pause` right before `ended`. When the
+    // queue moves on, that's not a pause: telling the OS "paused" between
+    // tracks lets Android drop the page's media priority with the screen off.
+    if (audio.ended && cursor + 1 < queue.length) return;
     setPlayIcon(false);
     setPlaybackState('paused');
     persist();
@@ -661,7 +665,7 @@ export async function playAt(idx) {
   // Stop the outgoing track now. Otherwise it keeps playing audibly while we
   // resolve the next track's URL — and if that resolve/fetch fails, the player
   // would appear to "switch" in the UI while still playing the old audio.
-  audio.pause();
+  if (!audio.ended) audio.pause();
   bar.hidden = false;
   document.body.classList.add('has-player');
   bar.querySelector('#pb-title').textContent = t.title || 'Sans titre';
