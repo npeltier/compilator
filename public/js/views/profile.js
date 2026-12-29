@@ -19,6 +19,7 @@ import {
   uploadBytes,
 } from 'https://www.gstatic.com/firebasejs/10.13.2/firebase-storage.js';
 import { coverUrl } from '../image-url.js';
+import { MSE_PREF_KEY, MSE_PREF, MSE_SUPPORTED, MSE_ENABLED } from '../mse.js';
 import {
   myEmojiSongIds,
   getMyEmojis,
@@ -143,6 +144,21 @@ export async function mount(el) {
       </section>
 
       <section class="section" style="margin-top:64px;">
+        <h3>Lecture</h3>
+        <p style="color:var(--ink-faint);font-size:12px;margin:-4px 0 16px;">
+          Le lecteur continu enchaîne les morceaux sans recharger le son (utile quand l'écran est éteint
+          sur Android). Réglage propre à cet appareil, appliqué au prochain chargement de la page.
+        </p>
+        <label for="msePref">Lecteur continu</label>
+        <select id="msePref">
+          <option value="auto">Automatique (Chrome Android)</option>
+          <option value="on">Toujours activé</option>
+          <option value="off">Désactivé</option>
+        </select>
+        <p id="mseStatus" style="color:var(--ink-faint);font-size:12px;margin:8px 0 0;"></p>
+      </section>
+
+      <section class="section" style="margin-top:64px;">
         <h3>Discogs</h3>
         <p style="color:var(--ink-faint);font-size:12px;margin:-4px 0 16px;">
           Ton jeton Discogs personnel sert à enrichir les morceaux que tu envoies (bio de l'artiste,
@@ -182,6 +198,25 @@ export async function mount(el) {
   `;
 
   el.querySelector('#logout').addEventListener('click', (e) => { e.preventDefault(); logout(); });
+
+  // ---- Lecture (continuous MSE player) ----
+  const msePref = el.querySelector('#msePref');
+  const mseStatus = el.querySelector('#mseStatus');
+  msePref.value = localStorage.getItem(MSE_PREF_KEY) || 'auto';
+  const paintMseStatus = () => {
+    const pending = msePref.value !== MSE_PREF;
+    mseStatus.textContent = !MSE_SUPPORTED
+      ? 'Non pris en charge par ce navigateur : lecteur classique.'
+      : pending
+        ? 'Recharge la page pour appliquer.'
+        : `Actuellement : ${MSE_ENABLED ? 'lecteur continu' : 'lecteur classique'}.`;
+  };
+  paintMseStatus();
+  msePref.addEventListener('change', () => {
+    if (msePref.value === 'auto') localStorage.removeItem(MSE_PREF_KEY);
+    else localStorage.setItem(MSE_PREF_KEY, msePref.value);
+    paintMseStatus();
+  });
 
   const emailKey = user.email.toLowerCase();
   const userDocRef = doc(db, 'users', emailKey);

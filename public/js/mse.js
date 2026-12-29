@@ -17,8 +17,15 @@
 // long tracks fit Chrome's SourceBuffer quota.
 
 const UA = navigator.userAgent;
-export const MSE_ENABLED = /Android/i.test(UA) && /Chrome\/\d/.test(UA)
-  && !!window.MediaSource && MediaSource.isTypeSupported('audio/mpeg');
+export const MSE_PREF_KEY = 'compilator.mse';
+// 'auto' (Chrome Android only) | 'on' (any browser that supports it) | 'off'.
+// Read once at load: a change applies on the next page load.
+export const MSE_PREF = ['on', 'off'].includes(localStorage.getItem(MSE_PREF_KEY))
+  ? localStorage.getItem(MSE_PREF_KEY) : 'auto';
+export const MSE_SUPPORTED = !!window.MediaSource && MediaSource.isTypeSupported('audio/mpeg');
+export const MSE_AUTO = /Android/i.test(UA) && /Chrome\/\d/.test(UA);
+export const MSE_ENABLED = MSE_SUPPORTED
+  && (MSE_PREF === 'on' || (MSE_PREF === 'auto' && MSE_AUTO));
 
 const AHEAD_SEC = 60;
 const BEHIND_SEC = 20;

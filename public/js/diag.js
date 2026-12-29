@@ -194,6 +194,7 @@ export async function sendDiagReport(note) {
     ua: navigator.userAgent,
     device: await deviceInfo(),
     build: buildInfo(),
+    playerPref: localStorage.getItem('compilator.mse') || 'auto',
     standalone: window.matchMedia('(display-mode: standalone)').matches,
     createdAt: serverTimestamp(),
     // JSON round-trip drops `undefined` fields, which Firestore rejects.

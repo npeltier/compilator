@@ -203,6 +203,25 @@ async function run() {
     await page.waitForFunction(() => document.querySelector('.player-bar')?.hidden === true, null, { timeout: 15000 });
     ok('WAV fallback played, player stopped at the end of the queue');
 
+    step('profile → "Lecture" set to Désactivé → after reload the classic player is used');
+    await page.goto(`${HOSTING}/profile`);
+    await page.waitForSelector('#msePref');
+    assert.equal(await page.$eval('#msePref', (e) => e.value), 'auto');
+    assert.match(await page.textContent('#mseStatus'), /lecteur continu/);
+    await page.selectOption('#msePref', 'off');
+    assert.match(await page.textContent('#mseStatus'), /Recharge/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('compilator.mse')), 'off');
+    await page.goto(`${HOSTING}/c/${COMP.id}`);
+    await page.click('#playAll');
+    await waitTitle('PTEST Stream A');
+    await waitAdvancing();
+    const classic = await pipeline();
+    await page.click('#pb-next');
+    await waitTitle('PTEST Stream B');
+    await waitAdvancing();
+    assert.ok((await pipeline()).loads > classic.loads, 'track change reloads the media element (classic player)');
+    ok('switch off → classic src swaps');
+
     assert.deepEqual(pageErrors, [], `no page errors: ${pageErrors.join(' | ')}`);
   } catch (err) {
     await page.waitForTimeout(2500).catch(() => {});
