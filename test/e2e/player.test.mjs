@@ -21,7 +21,7 @@
 import { strict as assert } from 'node:assert';
 import { readFile } from 'node:fs/promises';
 import admin from 'firebase-admin';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 
 process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
 process.env.FIREBASE_STORAGE_EMULATOR_HOST ||= '127.0.0.1:9199';
@@ -378,6 +378,45 @@ async function run() {
     const states = await page.evaluate(() => window.__states);
     assert.ok(!states.some((s) => s.endsWith(':paused')), `no paused state across auto-advance, got: ${states.join(', ')}`);
     ok(`Song One → Song Two without a pause (${states.join(', ') || 'no state change'})`);
+
+    step('Chrome Android: audio goes through one persistent AudioContext, audible, across track changes');
+    {
+      const android = await browser.newContext({ ...devices['Pixel 7'] });
+      // Tap the routed signal so we can tell real sound from CORS-tainted silence.
+      await android.addInitScript(() => {
+        const orig = AudioContext.prototype.createMediaElementSource;
+        window.__graphs = 0;
+        AudioContext.prototype.createMediaElementSource = function (el) {
+          const node = orig.call(this, el);
+          const an = this.createAnalyser();
+          node.connect(an);
+          window.__graphs += 1;
+          window.__level = () => {
+            const buf = new Float32Array(an.fftSize);
+            an.getFloatTimeDomainData(buf);
+            return Math.max(...buf.map(Math.abs));
+          };
+          return node;
+        };
+      });
+      const ap = await android.newPage();
+      ap.on('pageerror', (e) => pageErrors.push(`[android] ${e.message}`));
+      await ap.goto(`${HOSTING}/login.html`);
+      await ap.fill('#email', EMAIL);
+      await ap.fill('#password', PASSWORD);
+      await ap.click('button[type=submit]');
+      await ap.waitForURL((u) => !u.pathname.includes('login'), { timeout: 20000 });
+      await ap.goto(`${HOSTING}/c/${COMP1.id}`);
+      await ap.click('#playAll');
+      const apTitle = (t) => ap.waitForFunction((x) => document.querySelector('#pb-title')?.textContent.trim() === x, t, { timeout: 20000 });
+      await apTitle('PTEST Song One');
+      await ap.waitForFunction(() => window.__level && window.__level() > 0.05, null, { timeout: 10000 });
+      await apTitle('PTEST Song Two'); // auto-advance on the same routed element
+      await ap.waitForFunction(() => window.__level() > 0.05, null, { timeout: 10000 });
+      assert.equal(await ap.evaluate(() => window.__graphs), 1, 'the element is routed exactly once');
+      await android.close();
+      ok('routed once, signal audible on Song One and after auto-advance to Song Two');
+    }
 
     step('profile menu → "Signaler un problème" → report with the playback journal lands in /diagReports');
     await page.click('#who');
