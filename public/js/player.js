@@ -15,6 +15,7 @@ import { storage } from './firebase-init.js';
 import {
   ref as storageRef,
   getDownloadURL,
+  getMetadata,
 } from 'https://www.gstatic.com/firebasejs/10.13.2/firebase-storage.js';
 import { ensureCommunityReactionsLoaded } from './community-reactions.js';
 import { createReactionControl } from './reaction-control.js';
@@ -28,6 +29,7 @@ import { diag, initDiag } from './diag.js';
 import {
   initCast, isCasting, requestCastSession, castTrack, castPlayPause, castSeek,
 } from './cast.js';
+import { MSE_ENABLED, createStream } from './mse.js';
 
 const SESSION_KEY = 'compilator.player.v1';
 const VOLUME_KEY = 'compilator.volume.v1'; // persists across sessions (localStorage)
@@ -75,6 +77,7 @@ async function resolveAudioUrl(storagePath) {
 // network fetches are throttled/deferred — a pre-fetched blob sidesteps that.
 const PREFETCH_LOOKAHEAD = 3;
 const audioBlobCache = new Map(); // storagePath → object URL backed by in-memory bytes
+const blobBytes = new Map();      // storagePath → the Blob itself (fed to the MSE stream)
 const blobInFlight = new Map();   // storagePath → Promise (dedupe concurrent fetches)
 
 async function prefetchBlob(storagePath) {
@@ -89,6 +92,7 @@ async function prefetchBlob(storagePath) {
     const blob = await resp.blob();
     const objUrl = URL.createObjectURL(blob);
     audioBlobCache.set(storagePath, objUrl);
+    blobBytes.set(storagePath, blob);
     diag('prefetch-ok', { path: storagePath.slice(-16), mb: Math.round(blob.size / 1e5) / 10 });
     return objUrl;
   })()
@@ -111,13 +115,14 @@ function evictFarBlobs() {
     if (t?.storagePath) keep.add(t.storagePath);
   }
   for (const [path, objUrl] of audioBlobCache) {
-    if (!keep.has(path)) { URL.revokeObjectURL(objUrl); audioBlobCache.delete(path); }
+    if (!keep.has(path)) { URL.revokeObjectURL(objUrl); audioBlobCache.delete(path); blobBytes.delete(path); }
   }
 }
 
 function releaseAllBlobs() {
   for (const objUrl of audioBlobCache.values()) URL.revokeObjectURL(objUrl);
   audioBlobCache.clear();
+  blobBytes.clear();
 }
 
 function prefetchAhead() {
@@ -126,6 +131,64 @@ function prefetchAhead() {
     if (t?.storagePath) prefetchBlob(t.storagePath);
   }
   evictFarBlobs();
+}
+
+// ---- continuous stream (Chrome Android) ----
+// Chrome Android plays the whole queue through one MediaSource-backed pipeline
+// instead of an `audio.src` swap per track (see mse.js for why). Everything
+// that reads/writes playback position goes through curTime/curDuration/seekTo,
+// which speak track-relative time in both modes.
+let mseBroken = false; // a decode/stream error: classic src swaps for the rest of the session
+const mseOn = () => MSE_ENABLED && !mseBroken;
+
+// Read a track's bytes in ranges: from the prefetched blob when we have it,
+// otherwise straight from Storage with Range requests.
+async function openSource(t) {
+  const path = t?.storagePath;
+  if (!path) return null;
+  const blob = blobBytes.get(path);
+  if (blob) return { size: blob.size, read: (a, b) => blob.slice(a, b).arrayBuffer() };
+  const [url, meta] = await Promise.all([resolveAudioUrl(path), getMetadata(storageRef(storage, path))]);
+  let whole = null;
+  return {
+    size: meta.size,
+    async read(a, b) {
+      const cached = whole || blobBytes.get(path);
+      if (cached) return cached.slice(a, b).arrayBuffer();
+      const r = await fetch(url, { headers: { Range: `bytes=${a}-${b - 1}` } });
+      if (r.status === 206) return r.arrayBuffer();
+      if (!r.ok) throw new Error(`fetch ${r.status}`);
+      whole = await r.blob(); // Range ignored: keep the full body and slice it
+      return whole.slice(a, b).arrayBuffer();
+    },
+  };
+}
+
+const stream = createStream(audio, {
+  open: (idx) => openSource(queue[idx]),
+  durationOf: (idx) => queue[idx]?.duration || 0,
+  onAdvance: (idx) => onStreamAdvance(idx),
+  log: diag,
+});
+
+// The playhead crossed into the next track on the shared timeline: same as a
+// track change, minus any touch to the media element.
+function onStreamAdvance(idx) {
+  if (idx === cursor || !queue[idx]) return;
+  diag('mse-advance', { idx });
+  cursor = idx;
+  showTrack(queue[idx]);
+  applyTrackGain(queue[idx]);
+  updateMediaSession();
+  persist();
+  prefetchAhead();
+}
+
+const curTime = () => (stream.active ? stream.time() : audio.currentTime || 0);
+const curDuration = () => (stream.active ? stream.duration() : audio.duration || 0);
+function seekTo(t) {
+  if (stream.active) stream.seek(t);
+  else audio.currentTime = t;
 }
 
 // ---- loudness normalization (via the element's own volume) ----
@@ -193,7 +256,7 @@ async function castCurrent(position = 0) {
 }
 
 function onCastConnect() {
-  const pos = audio.currentTime || 0;
+  const pos = curTime();
   audio.pause(); // silence local; the receiver takes over
   updateCastButton('connected');
   if (cursor >= 0) castCurrent(pos);
@@ -203,10 +266,19 @@ async function onCastDisconnect() {
   updateCastButton('available');
   const t = queue[cursor];
   if (!t) return;
+  // Resume locally where the receiver left off.
+  if (mseOn()) {
+    try {
+      // false: a newer start (the user picked another track) took over.
+      if (!(await stream.start(cursor, lastRemoteTime || 0))) return;
+      applyTrackGain(t);
+      if (!userPaused) audio.play().catch(() => {});
+      return;
+    } catch (_) { /* classic below */ }
+  }
   let url;
   try { url = audioBlobCache.get(t.storagePath) || await resolveAudioUrl(t.storagePath); } catch (_) { return; }
   if (!url) return;
-  // Resume locally where the receiver left off.
   audio.src = url;
   applyTrackGain(t);
   try { audio.currentTime = lastRemoteTime || 0; } catch (_) { /* ignore */ }
@@ -274,9 +346,11 @@ export function initPlayer() {
   bar.querySelector('#pb-play').addEventListener('click', (e) => { e.stopPropagation(); togglePlayPause(); });
   bar.querySelector('#pb-next').addEventListener('click', (e) => { e.stopPropagation(); playAt(cursor + 1); });
   audio.addEventListener('timeupdate', () => {
-    const d = audio.duration || 0;
-    const pos = d ? Math.round((audio.currentTime / d) * 1000) : 0;
-    syncFullscreenTime(pos, audio.currentTime, d);
+    stream.tick(); // no-op unless streaming: follows the playhead across tracks
+    const cur = curTime();
+    const d = curDuration();
+    const pos = d ? Math.round((cur / d) * 1000) : 0;
+    syncFullscreenTime(pos, cur, d);
     updatePositionState();
     persistThrottled();
   });
@@ -303,6 +377,16 @@ export function initPlayer() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { resumeTimes = []; resumeIfInterrupted(); } });
   window.addEventListener('focus', resumeIfInterrupted);
   audio.addEventListener('ended', () => playAt(cursor + 1));
+  // Belt and braces for the stream: keep it fed even if timeupdate goes quiet.
+  setInterval(() => stream.tick(), 2000);
+  // A stream the decoder chokes on: fall back to classic src swaps for good.
+  audio.addEventListener('error', () => {
+    if (!stream.owns()) return;
+    diag('mse-error', { code: audio.error?.code, msg: String(audio.error?.message || '').slice(0, 120) });
+    mseBroken = true;
+    stream.detach();
+    if (cursor >= 0 && !userPaused) playAt(cursor);
+  });
 
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && fsOpen) { closeFullscreen(); return; }
@@ -530,7 +614,8 @@ function buildFullscreen() {
   const pfScrub = fsEl.querySelector('#pf-scrub');
   pfScrub.addEventListener('input', () => {
     if (isCasting()) { if (lastRemoteDuration) castSeek((pfScrub.value / 1000) * lastRemoteDuration); return; }
-    if (audio.duration) audio.currentTime = (pfScrub.value / 1000) * audio.duration;
+    const d = curDuration();
+    if (d) seekTo((pfScrub.value / 1000) * d);
   });
   fsEl.querySelector('#pf-vol').addEventListener('input', (e) => setVolume(Number(e.target.value)));
   fsEl.querySelector('#pf-mute').addEventListener('click', toggleMute);
@@ -667,19 +752,12 @@ export function playQueue(tracks, opts = {}) {
   queue = shuffle ? shuffleArr(tracks) : tracks.slice();
   sourceLabel = label;
   cursor = -1;
+  stream.reset(); // its segments index the old queue
   playAt(Math.min(Math.max(0, startIndex), queue.length - 1));
 }
 
-export async function playAt(idx) {
-  diag('playAt', { idx, of: queue.length, cached: audioBlobCache.has(queue[idx]?.storagePath) });
-  if (idx < 0 || idx >= queue.length) { stop(); return; }
-  switching = true; // suppress auto-resume while we swap the outgoing track out
-  cursor = idx;
-  const t = queue[cursor];
-  // Stop the outgoing track now. Otherwise it keeps playing audibly while we
-  // resolve the next track's URL — and if that resolve/fetch fails, the player
-  // would appear to "switch" in the UI while still playing the old audio.
-  if (!audio.ended) audio.pause();
+// Paint the bar, overlay, list highlight and reactions for the current track.
+function showTrack(t) {
   bar.hidden = false;
   document.body.classList.add('has-player');
   bar.querySelector('#pb-title').textContent = t.title || 'Sans titre';
@@ -688,8 +766,65 @@ export async function playAt(idx) {
   renderReactionControl();
   updateFullscreen();
   queue.forEach((q, i) => q.li?.classList.toggle('playing', i === cursor));
+}
 
+// The binary is missing/unreadable — skip to the next track rather than leaving
+// the player stuck. If the WHOLE queue is unavailable, stop trying but keep the
+// bar on this track (don't tear the player down).
+function skipUnavailable(idx, t, err) {
+  console.warn('Morceau indisponible, passage au suivant :', t.title, err?.code || err);
+  diag('track-unavailable', { code: err?.code || String(err).slice(0, 120) });
+  skippedInARow += 1;
+  if (skippedInARow >= queue.length) { skippedInARow = 0; switching = false; return undefined; }
+  // Wrap with modulo so skipping never runs off the end into stop().
+  return playAt((idx + 1) % queue.length);
+}
+
+async function playLocal() {
+  try {
+    await audio.play();
+  } catch (err) {
+    // Expected, non-fatal: NotAllowedError (autoplay blocked, stay paused) and
+    // AbortError (this play() was superseded by a quick pause()/next track).
+    if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') console.error('playback failed', err);
+    diag('play-rejected', { name: err?.name, msg: String(err?.message || '').slice(0, 120) });
+  } finally {
+    switching = false;
+  }
+}
+
+export async function playAt(idx) {
+  diag('playAt', { idx, of: queue.length, cached: audioBlobCache.has(queue[idx]?.storagePath) });
+  if (idx < 0 || idx >= queue.length) { stop(); return; }
+  switching = true; // suppress auto-resume while we swap the outgoing track out
+  cursor = idx;
+  const t = queue[cursor];
   const casting = isCasting();
+  const streaming = !casting && mseOn();
+  // Stop the outgoing track now. Otherwise it keeps playing audibly while we
+  // resolve the next track's URL — and if that resolve/fetch fails, the player
+  // would appear to "switch" in the UI while still playing the old audio.
+  // (The stream drops the old audio itself and must keep its pipeline running.)
+  if (!streaming && !audio.ended) audio.pause();
+  showTrack(t);
+
+  if (streaming) {
+    let res;
+    try { res = stream.jumpTo(idx) || await stream.start(idx, 0); } catch (err) { res = err; }
+    if (res === false) return; // superseded by a newer playAt
+    if (res === true) {
+      skippedInARow = 0;
+      applyTrackGain(t);
+      await playLocal();
+      updateMediaSession();
+      persist();
+      prefetchAhead();
+      return;
+    }
+    if (res?.name !== 'NotMp3Error') return skipUnavailable(idx, t, res);
+    diag('mse-not-mp3'); // this one goes through a classic src swap
+  }
+
   let url;
   try {
     // Casting: the receiver fetches the audio itself, so it needs the public
@@ -699,15 +834,7 @@ export async function playAt(idx) {
       ? await resolveAudioUrl(t.storagePath)
       : (audioBlobCache.get(t.storagePath) || await resolveAudioUrl(t.storagePath));
   } catch (err) {
-    // The binary is missing/unreadable — skip to the next track rather than
-    // leaving the player stuck. If the WHOLE queue is unavailable, stop trying
-    // but keep the bar on this track (don't tear the player down).
-    console.warn('Morceau indisponible, passage au suivant :', t.title, err?.code || err);
-    diag('track-unavailable', { code: err?.code || String(err).slice(0, 120) });
-    skippedInARow += 1;
-    if (skippedInARow >= queue.length) { skippedInARow = 0; switching = false; return; }
-    // Wrap with modulo so skipping never runs off the end into stop().
-    return playAt((idx + 1) % queue.length);
+    return skipUnavailable(idx, t, err);
   }
   skippedInARow = 0;
 
@@ -724,16 +851,7 @@ export async function playAt(idx) {
   } else {
     audio.src = url;
     applyTrackGain(t); // even out this track's level against the rest
-    try {
-      await audio.play();
-    } catch (err) {
-      // Expected, non-fatal: NotAllowedError (autoplay blocked, stay paused) and
-      // AbortError (this play() was superseded by a quick pause()/next track).
-      if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') console.error('playback failed', err);
-      diag('play-rejected', { name: err?.name, msg: String(err?.message || '').slice(0, 120) });
-    } finally {
-      switching = false;
-    }
+    await playLocal();
   }
   updateMediaSession();
   persist();
@@ -745,6 +863,7 @@ export function stop() {
   switching = false;
   userPaused = false;
   audio.pause();
+  stream.detach();
   audio.removeAttribute('src');
   releaseAllBlobs();
   closeFullscreen();
@@ -774,7 +893,7 @@ function persist() {
     queue: queue.map(strip),
     cursor,
     sourceLabel,
-    position: audio.currentTime || 0,
+    position: curTime(),
     paused: audio.paused,
   }));
 }
@@ -793,10 +912,19 @@ async function restoreSession() {
   renderReactionControl();
   updateFullscreen();
   try {
-    const url = await resolveAudioUrl(saved.track.storagePath);
-    audio.src = url;
+    let streamed = false;
+    if (mseOn()) {
+      try {
+        // false: the user already started something else — leave it alone.
+        if (!(await stream.start(cursor, saved.position || 0))) return;
+        streamed = true;
+      } catch (_) { /* classic below */ }
+    }
+    if (!streamed) {
+      audio.src = await resolveAudioUrl(saved.track.storagePath);
+      audio.currentTime = saved.position || 0;
+    }
     applyTrackGain(saved.track);
-    audio.currentTime = saved.position || 0;
     // Restore paused regardless of how the session was left: browsers block
     // autoplay without a user gesture, so attempting play() here just logs an
     // autoplay-policy warning and stays paused anyway. Let the user resume.
@@ -822,7 +950,7 @@ function setupMediaSession() {
   set('previoustrack', () => { diag('ms:prev'); playAt(cursor - 1); });
   set('nexttrack', () => { diag('ms:next'); playAt(cursor + 1); });
   set('stop', () => { diag('ms:stop'); stop(); });
-  set('seekto', (d) => { if (d.seekTime != null && isFinite(d.seekTime)) audio.currentTime = d.seekTime; });
+  set('seekto', (d) => { if (d.seekTime != null && isFinite(d.seekTime)) seekTo(d.seekTime); });
 }
 function setPlaybackState(state) {
   if (!('mediaSession' in navigator)) return;
@@ -832,13 +960,13 @@ function setPlaybackState(state) {
 // it survives an interruption and can be resumed from the lock screen).
 function updatePositionState() {
   if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
-  const d = audio.duration;
+  const d = curDuration();
   if (!isFinite(d) || d <= 0) return;
   try {
     navigator.mediaSession.setPositionState({
       duration: d,
       playbackRate: audio.playbackRate || 1,
-      position: Math.min(audio.currentTime, d),
+      position: Math.min(curTime(), d),
     });
   } catch (_) { /* ignore out-of-range during seeks */ }
 }
