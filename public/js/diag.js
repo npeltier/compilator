@@ -73,7 +73,33 @@ function audioState() {
 }
 
 /** Append one event to the journal. `data` is any small JSON-able detail. */
+// Flood guard: a runaway loop (e.g. pause → auto-resume → pause…) must not
+// evict the history that explains it. Past FLOOD_MAX events of one kind within
+// FLOOD_WINDOW_MS, only count them; the count is logged as `suppressed`.
+const FLOOD_WINDOW_MS = 10000;
+const FLOOD_MAX = 20;
+const flood = new Map(); // event → { start, n, dropped }
+
+function flushSuppressed(event, f) {
+  if (!f.dropped) return;
+  push({ ts: Date.now(), ev: 'suppressed', vis: document.visibilityState, data: { ev: event, n: f.dropped } });
+  f.dropped = 0;
+}
+
+function push(entry) {
+  entries.push(entry);
+  if (entries.length > MAX_ENTRIES) entries.splice(0, entries.length - MAX_ENTRIES);
+}
+
 export function diag(event, data) {
+  const now = Date.now();
+  let f = flood.get(event);
+  if (!f || now - f.start > FLOOD_WINDOW_MS) {
+    if (f) flushSuppressed(event, f);
+    f = { start: now, n: 0, dropped: 0 };
+    flood.set(event, f);
+  }
+  if (++f.n > FLOOD_MAX) { f.dropped += 1; return; }
   const conn = navigator.connection;
   const tr = trackFn();
   const entry = {
@@ -86,8 +112,7 @@ export function diag(event, data) {
     a: audioState(),
   };
   if (data !== undefined) entry.data = data;
-  entries.push(entry);
-  if (entries.length > MAX_ENTRIES) entries.splice(0, entries.length - MAX_ENTRIES);
+  push(entry);
   scheduleFlush(event === 'visibility' || event === 'pagehide' || event === 'freeze');
 }
 
@@ -158,6 +183,7 @@ function buildInfo() {
 
 /** Send the journal to /diagReports. Returns the new doc id. */
 export async function sendDiagReport(note) {
+  for (const [event, f] of flood) flushSuppressed(event, f);
   flush();
   const user = auth.currentUser;
   if (!user?.email) throw new Error('Non connecté.');

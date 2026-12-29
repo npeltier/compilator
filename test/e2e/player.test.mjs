@@ -21,7 +21,7 @@
 import { strict as assert } from 'node:assert';
 import { readFile } from 'node:fs/promises';
 import admin from 'firebase-admin';
-import { chromium, devices } from 'playwright';
+import { chromium } from 'playwright';
 
 process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
 process.env.FIREBASE_STORAGE_EMULATOR_HOST ||= '127.0.0.1:9199';
@@ -379,44 +379,43 @@ async function run() {
     assert.ok(!states.some((s) => s.endsWith(':paused')), `no paused state across auto-advance, got: ${states.join(', ')}`);
     ok(`Song One → Song Two without a pause (${states.join(', ') || 'no state change'})`);
 
-    step('Chrome Android: audio goes through one persistent AudioContext, audible, across track changes');
-    {
-      const android = await browser.newContext({ ...devices['Pixel 7'] });
-      // Tap the routed signal so we can tell real sound from CORS-tainted silence.
-      await android.addInitScript(() => {
-        const orig = AudioContext.prototype.createMediaElementSource;
-        window.__graphs = 0;
-        AudioContext.prototype.createMediaElementSource = function (el) {
-          const node = orig.call(this, el);
-          const an = this.createAnalyser();
-          node.connect(an);
-          window.__graphs += 1;
-          window.__level = () => {
-            const buf = new Float32Array(an.fftSize);
-            an.getFloatTimeDomainData(buf);
-            return Math.max(...buf.map(Math.abs));
-          };
-          return node;
-        };
-      });
-      const ap = await android.newPage();
-      ap.on('pageerror', (e) => pageErrors.push(`[android] ${e.message}`));
-      await ap.goto(`${HOSTING}/login.html`);
-      await ap.fill('#email', EMAIL);
-      await ap.fill('#password', PASSWORD);
-      await ap.click('button[type=submit]');
-      await ap.waitForURL((u) => !u.pathname.includes('login'), { timeout: 20000 });
-      await ap.goto(`${HOSTING}/c/${COMP1.id}`);
-      await ap.click('#playAll');
-      const apTitle = (t) => ap.waitForFunction((x) => document.querySelector('#pb-title')?.textContent.trim() === x, t, { timeout: 20000 });
-      await apTitle('PTEST Song One');
-      await ap.waitForFunction(() => window.__level && window.__level() > 0.05, null, { timeout: 10000 });
-      await apTitle('PTEST Song Two'); // auto-advance on the same routed element
-      await ap.waitForFunction(() => window.__level() > 0.05, null, { timeout: 10000 });
-      assert.equal(await ap.evaluate(() => window.__graphs), 1, 'the element is routed exactly once');
-      await android.close();
-      ok('routed once, signal audible on Song One and after auto-advance to Song Two');
-    }
+    step('a browser that keeps pausing us: auto-resume gives up, the journal is not flooded');
+    await page.evaluate(() => {
+      const orig = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (...a) { window.__el = this; return orig.apply(this, a); };
+    });
+    await search('PTEST Song One', 'Morceaux', 'PTEST Song One');
+    await clickResult('Morceaux', 'PTEST Song One');
+    await waitTitle('PTEST Song One');
+    // The button already says "playing" (Song Two): wait for Song One to really play.
+    await page.waitForFunction(() => window.__el && !window.__el.paused && window.__el.currentTime > 0.1, null, { timeout: 20000 });
+    // Simulate the OS pausing the element again every time we resume it.
+    const fight = await page.evaluate(async () => {
+      const el = window.__el;
+      let externalPauses = 0;
+      const onPlaying = () => { if (externalPauses < 100) { externalPauses += 1; el.pause(); } };
+      el.addEventListener('playing', onPlaying);
+      el.pause();
+      await new Promise((r) => setTimeout(r, 1500));
+      el.removeEventListener('playing', onPlaying);
+      await new Promise((r) => setTimeout(r, 2500)); // the journal reaches localStorage every 2s
+      const log = JSON.parse(localStorage.getItem('compilator.diag.v1') || '[]');
+      const recent = log.filter((e) => e.ts > Date.now() - 6000);
+      return {
+        externalPauses,
+        resumes: recent.filter((e) => e.ev === 'auto-resume').length,
+        gaveUp: recent.some((e) => e.ev === 'auto-resume-giveup'),
+        paused: el.paused,
+      };
+    });
+    assert.ok(fight.resumes <= 3, `at most 3 auto-resumes, got ${JSON.stringify(fight)}`);
+    assert.ok(fight.gaveUp && fight.paused, `auto-resume gave up and stayed paused: ${JSON.stringify(fight)}`);
+    ok(`stopped after ${fight.resumes} auto-resumes`);
+    // Flood guard: 100 identical events → 20 kept, the rest counted (checked in the report below).
+    await page.evaluate(async () => {
+      const { diag } = await import('/js/diag.js');
+      for (let i = 0; i < 100; i++) diag('ptest-flood');
+    });
 
     step('profile menu → "Signaler un problème" → report with the playback journal lands in /diagReports');
     await page.click('#who');
@@ -433,6 +432,8 @@ async function run() {
       assert.ok(evs.has(ev), `journal has ${ev} (got ${[...evs].join(',')})`);
     }
     assert.ok(report.entries.some((e) => e.track?.includes('PTEST')), 'entries carry the current track');
+    assert.equal(report.entries.filter((e) => e.ev === 'ptest-flood').length, 20, 'flood guard keeps 20 of a burst');
+    assert.ok(report.entries.some((e) => e.ev === 'suppressed' && e.data?.ev === 'ptest-flood' && e.data.n === 80), 'flood guard logs the dropped count');
     assert.ok(report.device?.platform && report.device?.browser, `report carries device info (got ${JSON.stringify(report.device)})`);
     await reports.docs[0].ref.delete();
     ok(`report sent with ${report.entries.length} entries, device ${JSON.stringify(report.device)}`);

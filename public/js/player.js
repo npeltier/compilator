@@ -35,52 +35,6 @@ const VOLUME_KEY = 'compilator.volume.v1'; // persists across sessions (localSto
 const audio = new Audio();
 audio.preload = 'metadata';
 
-// ---- Android: one persistent audio output ----
-// Each track change makes Chrome tear down the element's audio output and open
-// a new one. On recent Android (seen on a Galaxy S25 / Android 17), a new output
-// opened with the screen off stays silent while the element happily "plays" on
-// (diag: currentTime advancing, no pause/stall). So on Chrome Android we route
-// the element through an AudioContext opened once, on a user gesture, with the
-// screen on: its output survives track changes. Not done elsewhere — Web Audio
-// silences non-CORS audio on Firefox and can suspend lock-screen audio on iOS.
-const USE_AUDIO_GRAPH = /Android/i.test(navigator.userAgent) && !/Firefox/i.test(navigator.userAgent)
-  && !!window.AudioContext;
-// Routed audio is silent unless the media is fetched in CORS mode (storage
-// answers with Access-Control-Allow-Origin; blob: URLs are same-origin anyway).
-if (USE_AUDIO_GRAPH) audio.crossOrigin = 'anonymous';
-let audioCtx = null;
-
-// Call from play paths. Opens the context only inside a user gesture (a context
-// created without one starts suspended, and a routed element would then play
-// silently); otherwise just makes sure an existing context is running.
-function ensureAudioOutput() {
-  if (!USE_AUDIO_GRAPH) return;
-  if (audioCtx) {
-    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
-    return;
-  }
-  if (navigator.userActivation && !navigator.userActivation.isActive) return;
-  let ctx;
-  try { ctx = new AudioContext(); } catch (err) { diag('audio-graph-fail', { msg: String(err?.message || err) }); return; }
-  audioCtx = ctx;
-  ctx.addEventListener('statechange', () => {
-    diag('ctx', { state: ctx.state });
-    if (ctx.state !== 'running' && ctx.state !== 'closed' && !audio.paused) ctx.resume().catch(() => {});
-  });
-  ctx.resume()
-    .then(() => {
-      if (ctx.state !== 'running') throw new Error(`state ${ctx.state}`);
-      ctx.createMediaElementSource(audio).connect(ctx.destination);
-      diag('audio-graph', { sampleRate: ctx.sampleRate });
-    })
-    .catch((err) => {
-      // Never route into a context that isn't running: keep the element's own output.
-      diag('audio-graph-fail', { msg: String(err?.message || err) });
-      ctx.close().catch(() => {});
-      audioCtx = null;
-    });
-}
-
 // Volume state: the user's chosen level/mute. The actual element volume folds a
 // per-track loudness-normalization gain on top of this (see applyVolume). On iOS
 // Safari `audio.volume` is a hardware-owned no-op, so the slider does nothing
@@ -177,8 +131,7 @@ function prefetchAhead() {
 // ---- loudness normalization (via the element's own volume) ----
 // Even out the level between songs without Web Audio: fold a per-track gain,
 // derived from the MusicBrainz-era `loudnessLufs` measured at upload, into
-// `audio.volume`. Deliberately NOT a Web Audio gain node (the Android-only
-// graph in ensureAudioOutput is a plain pass-through) — routing the element
+// `audio.volume`. Deliberately NOT a Web Audio graph — routing the element
 // through an AudioContext silences cross-origin audio (no CORS) on Firefox and
 // can suspend lock-screen playback on iOS. `audio.volume` is capped at 1, so we
 // can only bring loud tracks DOWN toward the target (no boosting quiet ones).
@@ -212,7 +165,7 @@ let lastRemoteDuration = 0;
 function togglePlayPause() {
   if (isCasting()) { castPlayPause(); return; }
   diag('user-toggle', { wasPaused: audio.paused });
-  if (audio.paused) { userPaused = false; ensureAudioOutput(); audio.play().catch(() => {}); }
+  if (audio.paused) { userPaused = false; audio.play().catch(() => {}); }
   else { userPaused = true; audio.pause(); }
 }
 
@@ -327,7 +280,7 @@ export function initPlayer() {
     updatePositionState();
     persistThrottled();
   });
-  audio.addEventListener('play', () => { ensureAudioOutput(); userPaused = false; setPlayIcon(true); setPlaybackState('playing'); persist(); });
+  audio.addEventListener('play', () => { userPaused = false; setPlayIcon(true); setPlaybackState('playing'); persist(); });
   audio.addEventListener('pause', () => {
     // A track reaching its end fires `pause` right before `ended`. When the
     // queue moves on, that's not a pause: telling the OS "paused" between
@@ -346,7 +299,8 @@ export function initPlayer() {
   audio.addEventListener('stalled', () => { if (!userPaused && !switching) audio.play().catch(() => {}); });
   // Resume once the interruption clears: the app regains focus / visibility
   // when the user returns from a call, or the OS sends a media-key `play`.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeIfInterrupted(); });
+  // Coming back to the page earns a fresh auto-resume budget.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { resumeTimes = []; resumeIfInterrupted(); } });
   window.addEventListener('focus', resumeIfInterrupted);
   audio.addEventListener('ended', () => playAt(cursor + 1));
 
@@ -416,8 +370,21 @@ function saveVolume() {
 // (the `pause`/`stalled` events, regained focus/visibility, the OS play key),
 // never polled — so a genuinely-unresumable state simply waits for the next
 // signal instead of spinning. Guarded against the mid-swap `pause()` in playAt.
+// If the browser/OS keeps pausing us, stop fighting after a few tries: an
+// unbounded pause → play → pause loop drains the battery and achieves nothing.
+const RESUME_MAX = 3;
+const RESUME_WINDOW_MS = 30000;
+let resumeTimes = [];
+
 function resumeIfInterrupted() {
   if (userPaused || switching || cursor < 0 || !audio.src || audio.ended || !audio.paused) return;
+  const now = Date.now();
+  resumeTimes = resumeTimes.filter((t) => now - t < RESUME_WINDOW_MS);
+  if (resumeTimes.length >= RESUME_MAX) {
+    diag('auto-resume-giveup', { tries: resumeTimes.length });
+    return;
+  }
+  resumeTimes.push(now);
   diag('auto-resume');
   audio.play().catch((err) => diag('auto-resume-fail', { name: err?.name }));
 }
@@ -705,7 +672,6 @@ export function playQueue(tracks, opts = {}) {
 
 export async function playAt(idx) {
   diag('playAt', { idx, of: queue.length, cached: audioBlobCache.has(queue[idx]?.storagePath) });
-  ensureAudioOutput(); // sync: must run while the click's user activation is live
   if (idx < 0 || idx >= queue.length) { stop(); return; }
   switching = true; // suppress auto-resume while we swap the outgoing track out
   cursor = idx;
@@ -851,7 +817,7 @@ function setupMediaSession() {
   };
   // `play` doubles as the resume signal after a call: clearing userPaused lets
   // the auto-resume paths take over again.
-  set('play', () => { diag('ms:play'); userPaused = false; ensureAudioOutput(); audio.play().catch(() => {}); });
+  set('play', () => { diag('ms:play'); userPaused = false; audio.play().catch(() => {}); });
   set('pause', () => { diag('ms:pause'); userPaused = true; audio.pause(); });
   set('previoustrack', () => { diag('ms:prev'); playAt(cursor - 1); });
   set('nexttrack', () => { diag('ms:next'); playAt(cursor + 1); });
