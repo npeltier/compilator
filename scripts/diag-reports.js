@@ -40,6 +40,10 @@ function print(doc) {
   const when = r.createdAt?.toDate?.().toLocaleString('fr-FR', { timeZone: 'Europe/Paris' });
   console.log(`\n=== ${doc.id} · ${r.email} · ${when}`);
   console.log(`    ${r.ua}`);
+  if (r.device) {
+    const d = r.device;
+    console.log(`    appareil: ${d.model || '?'} · ${d.platform || '?'} ${d.platformVersion || ''} · ${d.browser || '?'}`);
+  }
   console.log(`    build ${r.build?.commit} · standalone=${r.standalone}`);
   if (r.note) console.log(`    note: ${r.note}`);
   let prev = null;

@@ -394,8 +394,9 @@ async function run() {
       assert.ok(evs.has(ev), `journal has ${ev} (got ${[...evs].join(',')})`);
     }
     assert.ok(report.entries.some((e) => e.track?.includes('PTEST')), 'entries carry the current track');
+    assert.ok(report.device?.platform && report.device?.browser, `report carries device info (got ${JSON.stringify(report.device)})`);
     await reports.docs[0].ref.delete();
-    ok(`report sent with ${report.entries.length} entries`);
+    ok(`report sent with ${report.entries.length} entries, device ${JSON.stringify(report.device)}`);
 
     assert.deepEqual(pageErrors, [], `unexpected page errors: ${JSON.stringify(pageErrors)}`);
   } finally {

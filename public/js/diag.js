@@ -130,6 +130,27 @@ export function initDiag(audio, getTrack) {
   diag('boot', { ua: navigator.userAgent, wasDiscarded: document.wasDiscarded });
 }
 
+// The UA string is frozen ("Android 10; K"), so ask Chromium's client hints for
+// the real model and OS version. Absent on Safari/Firefox → null.
+async function deviceInfo() {
+  try {
+    const d = navigator.userAgentData;
+    if (!d?.getHighEntropyValues) return null;
+    const v = await d.getHighEntropyValues(['model', 'platformVersion', 'fullVersionList']);
+    const browser = (v.fullVersionList || []).find((b) => !/Not.?A.?Brand|Chromium/i.test(b.brand))
+      || v.fullVersionList?.[0];
+    return {
+      platform: v.platform || null,
+      platformVersion: v.platformVersion || null,
+      model: v.model || null,
+      mobile: !!v.mobile,
+      browser: browser ? `${browser.brand} ${browser.version}` : null,
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
 function buildInfo() {
   const meta = (n) => document.querySelector(`meta[name="${n}"]`)?.content;
   return { commit: meta('build-commit'), time: meta('build-time') };
@@ -145,6 +166,7 @@ export async function sendDiagReport(note) {
     email: user.email.toLowerCase(),
     note: String(note || '').slice(0, 2000),
     ua: navigator.userAgent,
+    device: await deviceInfo(),
     build: buildInfo(),
     standalone: window.matchMedia('(display-mode: standalone)').matches,
     createdAt: serverTimestamp(),
